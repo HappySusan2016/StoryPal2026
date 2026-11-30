@@ -12,7 +12,7 @@ import { clearWorkshopChild, getWorkshopChild } from "../lib/workshopSelection";
 import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import PassportFields from "./PassportFields";
 import SuccessMessage from "./SuccessMessage";
-import { hasDuplicateChildName, passportGroups, updatePassportFromForm } from "../lib/passportFields";
+import { hasDuplicateChildName, updatePassportFromForm } from "../lib/passportFields";
 
 /** @module Parent dashboard and child profile details */
 export default function PortalDashboard({
@@ -83,14 +83,6 @@ export default function PortalDashboard({
     ? passports.reduce((total, passport) => total + (counts.get(passport.id) || 0), 0)
     : "—";
 
-  /** @module Profile save feedback */
-  const [savedProfile, setSavedProfile] = useState(null);
-  useEffect(() => {
-    if (!savedProfile) return;
-    const timeout = window.setTimeout(() => setSavedProfile(null), 3000);
-    return () => window.clearTimeout(timeout);
-  }, [savedProfile]);
-
   /** @module Profile and storybook actions */
   async function handleAction(action, reportError = setError) {
     setBusy(true);
@@ -111,7 +103,6 @@ export default function PortalDashboard({
   function handleSave(event, existing) {
     event.preventDefault();
     const form = event.currentTarget;
-    setSavedProfile(null);
     const data = new FormData(form);
     const next = updatePassportFromForm(existing, data, crypto.randomUUID());
     // Validate the name on the home page and the trimmed age in both forms.
@@ -144,22 +135,7 @@ export default function PortalDashboard({
         router.push(`/profiles/${next.id}`);
         return;
       }
-      // Show the defaults saved successfully while retaining any input entered during the save.
-      for (const [group, , fields] of passportGroups) {
-        for (const [field] of fields) {
-          const name = `${group}.${field}`;
-          const input = form.elements.namedItem(name);
-          const submitted = data.get(name);
-          if (submitted !== null && !submitted.trim() && input?.value === submitted) {
-            input.value = next[group][field];
-          }
-        }
-      }
-      // Collapse the form sections after a successful save while preserving the inputs and their values.
-      form.querySelectorAll("details[open]").forEach((section) => {
-        section.open = false;
-      });
-      setSavedProfile({ id: next.id });
+      handleReturnHomeWithProfileNotice("Changes saved successfully");
     }, setPassportError);
   }
   function renderDetails(existing) {
@@ -172,28 +148,37 @@ export default function PortalDashboard({
   }
 
   /** @module Profile deletion success message */
-  const [profileDeleted, setProfileDeleted] = useState(false);
-  const profileDeletedKey = `sp.profileDeleted.${uid}`;
+  const [profileNotice, setProfileNotice] = useState("");
+  const profileNoticeKey = `sp.profileNotice.${uid}`;
 
   useEffect(() => {
     if (!uid || profileId) return;
     let dismissTimeout;
     const showTimeout = window.setTimeout(() => {
+      let message;
       try {
-        if (sessionStorage.getItem(profileDeletedKey) !== "1") return;
-        // Show the message on the home page only once so it does not reappear after a refresh.
-        sessionStorage.removeItem(profileDeletedKey);
+        message = sessionStorage.getItem(profileNoticeKey);
+        if (!message) return;
+        sessionStorage.removeItem(profileNoticeKey);
       } catch {
         return;
       }
-      setProfileDeleted(true);
-      dismissTimeout = window.setTimeout(() => setProfileDeleted(false), 3000);
+      setProfileNotice(message);
+      dismissTimeout = window.setTimeout(() => setProfileNotice(""), 3000);
     }, 0);
     return () => {
       window.clearTimeout(showTimeout);
       window.clearTimeout(dismissTimeout);
     };
-  }, [uid, profileId, profileDeletedKey]);
+  }, [uid, profileId, profileNoticeKey]);
+
+  function handleReturnHomeWithProfileNotice(message) {
+    try {
+      sessionStorage.setItem(profileNoticeKey, message);
+    } catch {
+    }
+    router.replace("/");
+  }
 
   /** @module Profile and storybook deletion confirmation */
   const deleteDialogRef = useRef(null);
@@ -226,12 +211,7 @@ export default function PortalDashboard({
     if (!deleted) return;
     deleteDialogRef.current?.close();
     if (isProfileDeletion) {
-      try {
-        sessionStorage.setItem(profileDeletedKey, "1");
-      } catch {
-        // Return to the home page even if the browser blocks session storage.
-      }
-      router.replace("/");
+      handleReturnHomeWithProfileNotice("Profile deleted successfully");
     }
   }
 
@@ -286,7 +266,7 @@ export default function PortalDashboard({
   return (
     <main className={profile ? "workspace" : "dashboard"}>
       {!profileId && (
-        <SuccessMessage message={profileDeleted ? t("Profile deleted successfully") : null} />
+        <SuccessMessage message={profileNotice ? t(profileNotice) : null} />
       )}
       {loadError && (
         <p className="notice error" role="alert">
@@ -343,7 +323,6 @@ export default function PortalDashboard({
             </div> */}
           </div>
           <section className="card">
-            <SuccessMessage message={savedProfile?.id === profile.id ? t("Changes saved successfully") : null} />
             <div className="section-label">{t("COMMUNICATION PASSPORT")}</div>
             <h2>{t("Update details")}</h2>
             <form className="profile-details-form passport-fields" key={profile.id} onSubmit={e => handleSave(e, profile)} onInput={() => setPassportError("")}>
