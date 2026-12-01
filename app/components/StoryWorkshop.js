@@ -215,7 +215,7 @@ export default function StoryWorkshop({ passports, initialChildId, previousGener
                     {Object.entries(setup.values).map(([key, value]) => (
                       <tr key={key}>
                         <th scope="row">{`$${key}`}</th>
-                        <td>{value || "—"}</td>
+                        <td>{interpolateStoryText(value, context) || "—"}</td>
                         <td><small data-source={setup.sources[key]}>{t(setup.sources[key])}</small></td>
                       </tr>
                     ))}

@@ -2,7 +2,7 @@
 import { candidateModels, fetchGemini } from "../../lib/gemini";
 import { reserveStepQuota, settleStepQuota } from "../../lib/stepQuota";
 import { buildStoryPrompt, normalizeGeneratedChoices, toStoryModuleSteps, validateGeneratedStory } from "../../lib/generatedStory";
-import { getStorySetup, screenStoryText, storySteps } from "../../lib/storyWorkshop";
+import { getStoryProfileVersion, getStorySetup, screenStoryText, storySteps } from "../../lib/storyWorkshop";
 
 export const maxDuration = 60;
 
@@ -100,7 +100,7 @@ export async function POST(request) {
         signal.throwIfAborted();
         await settleStepQuota(quota, true);
         settled = true;
-        return Response.json({ steps });
+        return Response.json({ steps, profileVersion: getStoryProfileVersion(profile) });
       }
     }
     const lastAttempt = attempts.at(-1);

@@ -15,7 +15,7 @@ import PortalJournal from "./PortalJournal";
 import StoryModules from "./StoryModules";
 import StoryWorkshop from "./StoryWorkshop";
 import workshopStyles from "./StoryWorkshop.module.css";
-import { defaultStoryPronouns, getStoryGenerationKey } from "../lib/storyWorkshop";
+import { defaultStoryPronouns, getStoryGenerationKey, getStoryProfileVersion } from "../lib/storyWorkshop";
 import { saveWorkshopChild } from "../lib/workshopSelection";
 import { useTranslation } from "../hooks/useTranslation";
 import { auth, db } from "../lib/firebaseClient";
@@ -573,7 +573,16 @@ export default function ParentPortal({ initialProfileId = null, creatingProfile 
     const key = getStoryGenerationKey(title, input);
     const previous = draft.generation;
     const replacedStoryId = replaceEdits ? previous?.storyId : undefined;
-    if (!replaceEdits && previous?.key === key) {
+    const reusableDraft = !replaceEdits && previous?.key === key && previous.profileVersion !== undefined;
+    const retry = workshopStory.current;
+    const reusableRetry = retry?.key === key && retry.uid === user.uid
+      && retry.replacedStoryId === replacedStoryId && retry.profileVersion !== undefined;
+    const latestProfile = reusableDraft || reusableRetry
+      ? await getDocFromServer(doc(db, "users", user.uid, "passports", input.childId))
+      : null;
+    const profileVersion = latestProfile?.exists() ? getStoryProfileVersion(latestProfile.data()) : undefined;
+    if (auth.currentUser?.uid !== user.uid) throw new Error(t("Please sign in again."));
+    if (reusableDraft && previous.profileVersion === profileVersion) {
       const alreadyLoaded = previous.story || modules.some(({ id }) => id === previous.storyId);
       if (alreadyLoaded || (await getDocFromServer(doc(db, "users", user.uid, "modules", previous.storyId))).exists()) {
         if (auth.currentUser?.uid !== user.uid) throw new Error(t("Please sign in again."));
@@ -581,8 +590,7 @@ export default function ParentPortal({ initialProfileId = null, creatingProfile 
         return;
       }
     }
-    if (workshopStory.current?.key !== key || workshopStory.current?.uid !== user.uid
-      || workshopStory.current?.replacedStoryId !== replacedStoryId) {
+    if (!reusableRetry || retry.profileVersion !== profileVersion) {
       const response = await fetch("/api/generate-story", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
@@ -592,6 +600,7 @@ export default function ParentPortal({ initialProfileId = null, creatingProfile 
       if (!response.ok) throw new Error(result.reason || result.error || "Could not generate the story. Please try again.");
       workshopStory.current = {
         key,
+        profileVersion: result.profileVersion,
         uid: user.uid,
         replacedStoryId,
         story: {
@@ -606,12 +615,12 @@ export default function ParentPortal({ initialProfileId = null, creatingProfile 
     }
     if (auth.currentUser?.uid !== user.uid) throw new Error(t("Please sign in again."));
     // Keep the generated story in the tab until the user explicitly saves it to the cloud from the editor.
-    const { story } = workshopStory.current;
+    const { story, profileVersion: generatedProfileVersion } = workshopStory.current;
     sessionStorage.setItem(workshopDraftKey(user.uid, draft.draftId), JSON.stringify({
       ...draft,
       childId: draft.childId || storyEditor.childId,
       fromProfile: storyEditor.fromProfile,
-      generation: { key, storyId: story.id, input, focusTouched, awaitingEditorSave: true, story },
+      generation: { key, profileVersion: generatedProfileVersion, storyId: story.id, input, focusTouched, awaitingEditorSave: true, story },
     }));
     if (replaceEdits) clearWorkshopEdits(draftStorageKey);
     openWorkshopEditor(story.id);

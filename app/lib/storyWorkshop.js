@@ -58,6 +58,12 @@ export function getStoryGenerationKey(title, { childId, picks, custom }) {
     [picks[step], picks[step] === "other" ? custom[step].trim() : ""])]);
 }
 
+/** @module Story Profile Versioning */
+export function getStoryProfileVersion(passport) {
+  const updatedAt = passport?.updatedAt;
+  return updatedAt ? `${updatedAt.seconds}:${updatedAt.nanoseconds}` : null;
+}
+
 /** Replace template variables in a single pass so symbols in parent-entered text cannot become new variables. */
 export function fillStoryTemplate(template, values) {
   return template.replace(/\$([A-Z_]+)/g, (match, key) => values[key] ?? match);
@@ -107,14 +113,16 @@ export function getStorySetup(passport, picks, custom) {
     : /\b(?:emerging|single words?|pictures?|limited|early|non.verbal|[12](?:[–-][12])?[- ]step directions?)\b/i.test(comprehension) || /单词|图片|初阶/.test(comprehension) ? 0 : 1;
   put("COMPREHENSION_LEVEL", ["Emerging", "Developing", "Fluent"][level], comprehension ? "passport" : "default");
 
-  // Keep free-text profile fields out of the model prompt and retain sensory limits locally for output validation.
   const sensoryLimits = {};
   for (const [key, group, field] of passportVariables) {
     const standard = passportGroups.find(([id]) => id === group)[2].find(([id]) => id === field)[3];
-    put(key, key === "CAREGIVER_NOTES" ? "not provided" : standard, "default");
+    const raw = passport?.[group]?.[field];
+    const text = Array.isArray(raw) ? raw.filter((item) => typeof item === "string").join(", ") : raw;
+    const value = Array.isArray(raw)
+      ? screenStoryText(raw.map((item) => screenStoryText(item, "")).filter(Boolean).join(", "), name)
+      : screenStoryText(text, name);
+    put(key, value || (key === "CAREGIVER_NOTES" ? "not provided" : standard), value ? "passport" : "default");
     if (key === "SENSORY_SENSITIVITIES" || key === "SENSORY_TRIGGERS") {
-      const value = passport?.[group]?.[field];
-      const text = Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") : value;
       sensoryLimits[key] = typeof text === "string" && text.trim() ? text : standard;
     }
   }

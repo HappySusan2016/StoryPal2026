@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { passportGroups } from "../app/lib/passportFields.js";
 import { buildStoryPrompt, completeGeneratedBreakChoice, normalizeGeneratedChoices, toStoryModuleSteps, validateGeneratedStory } from "../app/lib/generatedStory.js";
 import { storyFocuses, storyScenarios, storyTones } from "../app/lib/storyPromptTemplates.js";
-import { getStoryGenerationKey, getStoryGoalDisplayText, getStorySetup, initialStoryPicks, screenStoryText } from "../app/lib/storyWorkshop.js";
+import { getStoryGenerationKey, getStoryGoalDisplayText, getStoryProfileVersion, getStorySetup, initialStoryPicks, screenStoryText } from "../app/lib/storyWorkshop.js";
 
 test("reuses stories only for the same generation inputs", () => {
   const custom = { scenario: "", focus: "", tone: "", goal: " Give a wave. " };
@@ -71,16 +71,38 @@ test("filters recognizable identifiers and supports custom choices", () => {
 });
 
 // Verify that the outgoing prompt excludes free-text profile fields and retains options the parent explicitly entered.
-test("excludes private passport text from the model prompt", () => {
+test("uses saved passport text in the preview and prompt after screening", () => {
   const setup = getStorySetup({
     childName: "Maya Chen",
-    accessSafety: { caregiverNotes: "Maya is picked up by Jordan Lee every Friday." },
-    interaction: { interests: "Builds models with Jordan Lee." },
-    sensory: { triggers: ["fire alarm", "Oak Hill School bell"] },
-  }, { ...initialStoryPicks, goal: "other" }, { goal: "Maya points to a card." });
+    accessSafety: { caregiverNotes: "Contact caregiver@example.com", accessibilityNeeds: "Picture schedule" },
+    communication: { latency: "  Wait ten seconds.  " },
+    interaction: { interests: "Maya likes building models." },
+    sensory: { triggers: ["fire alarm", "Oak Hill School bell"], strategies: "squeezing a soft toy", safeWordsCues: " " },
+  }, { ...initialStoryPicks, goal: "3" }, {});
   const prompt = buildStoryPrompt(setup);
-  assert.doesNotMatch(prompt, /Maya|Chen|Jordan Lee|Friday|fire alarm|Oak Hill School|Builds models/);
-  assert.match(prompt, /@child\.name points to a card/);
+  for (const [key, value] of Object.entries({
+    CALMING_STRATEGIES: "squeezing a soft toy",
+    SENSORY_TRIGGERS: "fire alarm",
+    INTERESTS: "@child.name likes building models.",
+    RESPONSE_LATENCY: "Wait ten seconds.",
+    ACCESSIBILITY_NEEDS: "Picture schedule",
+  })) {
+    assert.equal(setup.values[key], value);
+    assert.equal(setup.sources[key], "passport");
+    assert.ok(prompt.includes(value));
+  }
+  assert.equal(setup.sources.SAFE_WORD, "default");
+  assert.equal(setup.values.CAREGIVER_NOTES, "not provided");
+  assert.match(setup.values.PARENT_GOAL, /squeezing a soft toy/);
+  assert.doesNotMatch(prompt, /Maya|Chen|Oak Hill School|caregiver@example\.com|Deep pressure/);
+});
+
+test("distinguishes profile saves within the same millisecond for story reuse", () => {
+  assert.equal(getStoryProfileVersion({}), null);
+  assert.notEqual(
+    getStoryProfileVersion({ updatedAt: { seconds: 1, nanoseconds: 1000 } }),
+    getStoryProfileVersion({ updatedAt: { seconds: 1, nanoseconds: 2000 } }),
+  );
 });
 
 function sampleBook(setup) {
