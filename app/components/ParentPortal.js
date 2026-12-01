@@ -9,7 +9,7 @@ import PortalShell from "./PortalShell";
 import { PortalLanding } from "./PortalAuth";
 import { detachProfileFromStories, getProfileStories } from "../lib/portalData";
 import { hasDuplicateChildName } from "../lib/passportFields";
-import { getMissingDefaultModules } from "../lib/defaultModules";
+import { getDefaultStoryTemplate, getMissingDefaultModules } from "../lib/defaultModules";
 import PortalJournal from "./PortalJournal";
 
 import StoryModules from "./StoryModules";
@@ -21,6 +21,7 @@ import { useTranslation } from "../hooks/useTranslation";
 import { auth, db } from "../lib/firebaseClient";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import {
+  arrayUnion,
   collection,
   deleteDoc,
   doc,
@@ -36,6 +37,12 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { awardReadingStars, saveReadingPage } from "../lib/readingSessions";
+
+/** @module 新绘本标题 */
+function capitalizeNewStoryTitle(title) {
+  // 只转换开头的字符，保留标题其余部分的大小写。
+  return title.trim().replace(/^./u, (firstCharacter) => firstCharacter.toUpperCase());
+}
 
 /** @module Legacy cache compatibility */
 const STORAGE_KEY = "storypal.modules";
@@ -367,11 +374,27 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
   /** @module Display filtering preserves raw data and leaves deletion and caching unaffected */
   const profileStories = useMemo(() => getProfileStories(modules, passports), [modules, passports]);
 
+  /** @module Delete story */
   async function deleteModule(id) {
     const next = modules.filter((m) => m.id !== id);
     if (currentUser?.uid) {
       try {
-        await deleteDoc(doc(db, "users", currentUser.uid, "modules", id));
+        const accountRef = doc(db, "users", currentUser.uid);
+        const moduleRef = doc(accountRef, "modules", id);
+        const story = modules.find((module) => module.id === id);
+        const template = story && getDefaultStoryTemplate(story);
+        if (template && story.childId) {
+          const passportRef = doc(accountRef, "passports", story.childId);
+          await runTransaction(db, async (transaction) => {
+            const passport = await transaction.get(passportRef);
+            if (passport.exists() && !passport.data().defaultStoriesInitializedAt) {
+              transaction.update(passportRef, { deletedDefaultStoryIds: arrayUnion(template.id) });
+            }
+            transaction.delete(moduleRef);
+          });
+        } else {
+          await deleteDoc(moduleRef);
+        }
       } catch (err) {
         console.error("Failed to delete module from Firestore", err);
         throw err;
@@ -471,7 +494,8 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
     if (!uid || auth.currentUser?.uid !== uid) throw new Error(t("Please sign in again."));
     const storyRef = doc(db, "users", uid, "modules", moduleDefinition.id);
     const updatedAt = new Date().toISOString();
-    const changes = { ...moduleDefinition, updatedAt: serverTimestamp() };
+    const title = existingStory ? moduleDefinition.title : capitalizeNewStoryTitle(moduleDefinition.title);
+    const changes = { ...moduleDefinition, title, updatedAt: serverTimestamp() };
     // Update only editable fields to preserve the creation time and avoid recreating deleted records.
     if (pendingStory) {
       if (!moduleDefinition.childId) throw new Error(t("Profile not found."));
@@ -509,6 +533,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
     const savedStory = {
       ...(existingStory || { createdAt: updatedAt }),
       ...moduleDefinition,
+      title,
       updatedAt,
     };
     const next = existingStory
@@ -601,7 +626,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
       try {
         const draftId = crypto.randomUUID();
         sessionStorage.setItem(workshopDraftKey(currentUser.uid, draftId), JSON.stringify({
-          draftId, title, childId, fromProfile: Boolean(initialProfileId),
+          draftId, title: capitalizeNewStoryTitle(title), childId, fromProfile: Boolean(initialProfileId),
         }));
         params.set("draft", draftId);
       } catch {
@@ -639,7 +664,10 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         const modulesRef = collection(accountRef, "modules");
         const linked = await getDocsFromServer(query(modulesRef, where("childId", "==", passport.id)));
         const linkedStories = linked.docs.map(item => ({ ...item.data(), id: item.id }));
-        const missing = getMissingDefaultModules(linkedStories, [passport]);
+        const missing = getMissingDefaultModules(linkedStories, [{
+          ...passport,
+          deletedDefaultStoryIds: existing.data()?.deletedDefaultStoryIds,
+        }]);
         const refs = missing.map(story => doc(modulesRef, story.id));
         const snapshots = await Promise.all(refs.map(ref => transaction.get(ref)));
         // Read the candidate documents within the transaction to avoid overwriting storybooks written after the query.

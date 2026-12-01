@@ -213,7 +213,9 @@ export function getMissingDefaultModules(stories, passports, createdAt) {
   return passports.flatMap(passport => {
     const storyIds = storyIdsByChild.get(passport.id) || new Set();
     return createDefaultModules(passport.id, createdAt).filter((story, index) =>
-      !storyIds.has(story.id) && !storyIds.has(DEFAULT_MODULES[index].id),
+      !storyIds.has(story.id)
+      && !storyIds.has(DEFAULT_MODULES[index].id)
+      && !passport.deletedDefaultStoryIds?.includes(DEFAULT_MODULES[index].id),
     );
   });
 }

@@ -231,16 +231,15 @@ export default function PortalDashboard({
               </span>
             </div>
             <div className="story-actions">
-              {/* The home workshop only opens built-in storybooks for reading. */}
-              {!getDefaultStoryTemplate(story) && <>
+              {!getDefaultStoryTemplate(story) && (
                 <button className="secondary" type="button" onClick={() => onEdit(story)}>{t("Edit")}</button>
-                <button
-                  className="secondary danger"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handleOpenDeleteDialog({ type: "story", id: story.id, name: story.title })}
-                >{t("Delete")}</button>
-              </>}
+              )}
+              <button
+                className="secondary danger"
+                type="button"
+                disabled={busy}
+                onClick={() => handleOpenDeleteDialog({ type: "story", id: story.id, name: story.title })}
+              >{t("Delete")}</button>
             </div>
           </li>
         ))}

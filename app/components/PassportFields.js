@@ -16,7 +16,7 @@ export default function PassportFields({ passport, basicOnly = false }) {
   }
 
   /** Share inputs between the home and details pages, with each input associated with its label. */
-  function renderInput(name, label, value, placeholder, { required = false } = {}) {
+  function renderInput(name, label, value, placeholder, { required = false, defaultText } = {}) {
     const id = `${prefix}-${name}`;
     const isNewProfileAge = basicOnly && name === "age";
     return (
@@ -31,6 +31,10 @@ export default function PassportFields({ passport, basicOnly = false }) {
           inputMode={isNewProfileAge ? "numeric" : undefined}
           pattern={isNewProfileAge ? "[0-9]+" : undefined}
           onInput={isNewProfileAge ? handleAgeInput : undefined}
+          onFocus={defaultText ? (event) => {
+            const input = event.currentTarget;
+            if (input.value === "") input.value = defaultText;
+          } : undefined}
         />
       </div>
     );
@@ -61,8 +65,8 @@ export default function PassportFields({ passport, basicOnly = false }) {
         <details key={group}>
           <summary>{t(label)}</summary>
           <fieldset>
-            {fields.map(([field, fieldLabel, placeholder]) =>
-              renderInput(`${group}.${field}`, fieldLabel, passport?.[group]?.[field], placeholder),
+            {fields.map(([field, fieldLabel, placeholder, defaultText]) =>
+              renderInput(`${group}.${field}`, fieldLabel, passport?.[group]?.[field], placeholder, { defaultText }),
             )}
           </fieldset>
         </details>

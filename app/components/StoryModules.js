@@ -351,7 +351,7 @@ export default function StoryModules({
           <div className="story-preview-meta">
             {setup && ["SCENARIO", "FOCUS", "TONE"].map((field) =>
               setup.values[field] && <span key={field}>{interpolateStoryText(t(setup.values[field]), templateContext)}</span>)}
-            <span>{t("{count} pages", { count: steps.length })}</span>
+            <span>{t(steps.length === 1 ? "{count} page" : "{count} pages", { count: steps.length })}</span>
           </div>
           {setup?.values.PARENT_GOAL && (
             <p className="story-preview-goal"><strong>{t("Parent goal")}</strong> · {interpolateStoryText(getStoryGoalDisplayText(setup, t), templateContext)}</p>
@@ -360,7 +360,7 @@ export default function StoryModules({
           <div className="story-preview-cover-edit">
             <StoryImageUpload src={resolvedCoverImage} alt={t("Story cover")} cover disabled={Boolean(imageJob)}
               onUpload={(file) => handleImageChange(null, () => file)} />
-            <p className="story-preview-cover-hint">{t("Recommended cover size: 1500 × 1000 px (3:2).")}</p>
+            {/* <p className="story-preview-cover-hint">{t("Recommended cover size: 1500 × 1000 px (3:2).")}</p> */}
             <button type="button" className="story-editor-button story-image-generate"
               disabled={Boolean(imageJob) || saving || !title.trim()} onClick={handleGenerateCover}>
               <Sparkles size={16} aria-hidden="true" />

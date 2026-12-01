@@ -221,6 +221,8 @@
   "Favorite praise": "喜欢的表扬方式",
   "Finish": "完成",
   "For $nickname · $n_pages pages · made $made": "写给 $nickname · 共 $n_pages 页 · 创建于 $made",
+  "For {nickname} · {n} page": "写给{nickname} · 共 {n} 页",
+  "{count} page": "{count} 页",
   "For {nickname} · {n} pages": "写给{nickname} · 共 {n} 页",
   "Frustrated": "沮丧",
   "Gentle & calm": "温柔又平静",

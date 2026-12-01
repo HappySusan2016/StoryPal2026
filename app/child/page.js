@@ -124,6 +124,7 @@ export default function ChildPortal() {
           {!filteredModules.length && <p className="empty-state child-empty">{t("noStoriesYet")}</p>}
           {filteredModules.map(story => {
             const owner = passports.find(passport => passport.id === story.childId);
+            const pageCount = story.steps?.length || 0;
             return (
               <Link className="kid-card" key={story.id} href={`/stories/${encodeURIComponent(story.id)}?mode=child&profile=${encodeURIComponent(selectedPassportId)}`}>
                 {story.coverImage ? (
@@ -131,7 +132,7 @@ export default function ChildPortal() {
                 ) : <PortalIllustration />}
                 <div className="txt">
                   <b>{story.title}</b>
-                  <span>{t("For {nickname} · {n} pages", { nickname: owner?.childName || t("Everyone"), n: story.steps?.length || 0 })}</span>
+                  <span>{t(pageCount === 1 ? "For {nickname} · {n} page" : "For {nickname} · {n} pages", { nickname: owner?.childName || t("Everyone"), n: pageCount })}</span>
                 </div>
               </Link>
             );
