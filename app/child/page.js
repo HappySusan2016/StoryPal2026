@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import ChildProfileFilter from "../components/ChildProfileFilter";
 import PortalShell from "../components/PortalShell";
 import PortalText from "../components/PortalText";
 import PortalIllustration from "../components/PortalIllustration";
@@ -109,14 +110,11 @@ export default function ChildPortal() {
         <div className="eyebrow child-eyebrow"><span />{t("STORY TIME")}</div>
         <h1><PortalText text={t('Pick a <em class="accent">story</em>')} /></h1>
         <p className="lede">{t("Tap a story and read it together.")}</p>
-        <div className="kid-pick" role="group" aria-label={t("Select your profile")}>
-          <button type="button" aria-pressed={!selectedPassportId} onClick={() => setSelectedPassportId("")}>{t("Everyone")}</button>
-          {passports.map(passport => (
-            <button key={passport.id} type="button" aria-pressed={selectedPassportId === passport.id} onClick={() => setSelectedPassportId(passport.id)}>
-              {passport.childName}
-            </button>
-          ))}
-        </div>
+        <ChildProfileFilter
+          passports={passports}
+          selectedId={selectedPassportId}
+          onSelect={setSelectedPassportId}
+        />
         {selectedPassportId && (
           <p className="child-stars" role="status"><span aria-hidden="true">★</span> {childStars[selectedPassportId]?.totalStars || 0} {t("stars")}</p>
         )}

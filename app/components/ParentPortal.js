@@ -38,10 +38,10 @@ import {
 } from "firebase/firestore";
 import { awardReadingStars, saveReadingPage } from "../lib/readingSessions";
 
-/** @module 新绘本标题 */
+/** @module Story title */
 function capitalizeNewStoryTitle(title) {
-  // 只转换开头的字符，保留标题其余部分的大小写。
-  return title.trim().replace(/^./u, (firstCharacter) => firstCharacter.toUpperCase());
+  return title.trim().replace(/(\p{L})[\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu,
+    (word, firstLetter) => firstLetter.toUpperCase() + word.slice(firstLetter.length));
 }
 
 /** @module Legacy cache compatibility */
@@ -110,12 +110,12 @@ function saveModulesToStorage(modules, uid) {
 }
 
 function loadPassportsFromStorage(uid) {
-  if (typeof window === "undefined") return [];
+  if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(scopedKey(PASSPORTS_KEY, uid));
-    return raw ? JSON.parse(raw) : [];
+    const cached = JSON.parse(window.localStorage.getItem(scopedKey(PASSPORTS_KEY, uid)));
+    return Array.isArray(cached) ? cached : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -199,7 +199,7 @@ const PARENT_TRAINING_MODULE = {
 };
 
 /** @module Parent portal state and authentication */
-export default function ParentPortal({ initialProfileId = null, storyEditor = null, storyReader = null }) {
+export default function ParentPortal({ initialProfileId = null, creatingProfile = false, storyEditor = null, storyReader = null }) {
   const router = useRouter();
   const { t } = useTranslation();
   const [modules, setModules] = useState([]);
@@ -212,7 +212,13 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
   const [authChecking, setAuthChecking] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
   const [modulesLoading, setModulesLoading] = useState(true);
-  const [dataError, setDataError] = useState("");
+  const [modulesLoadFailed, setModulesLoadFailed] = useState(false);
+  const [profileLoadStatus, setProfileLoadStatus] = useState("loading");
+  const [profileLoadAttempt, setProfileLoadAttempt] = useState(0);
+  const accountDataLoading = modulesLoading || profileLoadStatus === "loading";
+  const dataError = modulesLoadFailed || profileLoadStatus === "cached"
+    ? "Cloud data could not be loaded. Showing available local data."
+    : "";
   const [readingSaveError, setReadingSaveError] = useState(false);
   const readingSessionRef = useRef(null);
 
@@ -225,6 +231,8 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
       setPassports([]);
       setReflections([]);
       setModulesLoading(true);
+      setModulesLoadFailed(false);
+      setProfileLoadStatus("loading");
       if (!user) {
         setAuthReady(false);
         setAuthChecking(false);
@@ -236,6 +244,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
 
         return;
       }
+      setReflections(loadReflectionsFromStorage(user.uid));
       setCurrentUser(user);
       setAuthReady(true);
       setAuthChecking(false);
@@ -247,71 +256,71 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
     return () => unsub();
   }, [router]);
 
+  /** @module Parallel load current account's stories and child profiles */
   useEffect(() => {
-    if (!authReady || !currentUser) return;
+    if (!currentUser) return;
     let cancelled = false;
+    const { uid } = currentUser;
 
-    async function loadData() {
-      setModulesLoading(true);
-      setDataError("");
-      const uid = currentUser.uid;
+    async function loadStories() {
       try {
         const snap = await getDocs(collection(db, "users", uid, "modules"));
+        if (cancelled) return;
         const cloudModules = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-        if (!cancelled) {
-          setModules(cloudModules);
-          saveModulesToStorage(cloudModules, uid);
-        }
+        setModules(cloudModules);
+        saveModulesToStorage(cloudModules, uid);
       } catch (err) {
         console.error("Failed to load modules from Firestore", err);
-        if (!cancelled) {
-          setModules(
-            loadModulesFromStorage(uid),
-          );
-          setDataError(
-            "Cloud data could not be loaded. Showing available local data.",
-          );
-        }
-      }
-
-      // Load communication passports from the cloud.
-      try {
-        const passportSnap = await getDocs(
-          collection(db, "users", uid, "passports"),
-        );
-        const cloudPassports = passportSnap.docs.map((d) => ({
-          id: d.id,
-          ...d.data(),
-        }));
-        if (!cancelled) {
-          setPassports(cloudPassports);
-          savePassportsToStorage(cloudPassports, uid);
-        }
-      } catch (err) {
-        console.error("Failed to load passports from Firestore", err);
-        if (!cancelled)
-          setDataError(
-            "Cloud data could not be loaded. Showing available local data.",
-          );
-        // Fall back to the current account's cache when cloud data is unavailable.
-        const loadedPassports = loadPassportsFromStorage(uid);
-        if (!cancelled) {
-          setPassports(loadedPassports);
-        }
-      }
-
-      if (!cancelled) {
-        setReflections(loadReflectionsFromStorage(uid));
-        setModulesLoading(false);
+        if (cancelled) return;
+        setModules(loadModulesFromStorage(uid));
+        setModulesLoadFailed(true);
+      } finally {
+        if (!cancelled) setModulesLoading(false);
       }
     }
 
-    loadData();
-    return () => {
-      cancelled = true;
-    };
-  }, [authReady, currentUser]);
+    loadStories();
+    return () => { cancelled = true; };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let cancelled = false;
+    const { uid } = currentUser;
+
+    async function loadProfiles() {
+      try {
+        const snapshot = await getDocs(collection(db, "users", uid, "passports"));
+        if (cancelled) return;
+        // 离线返回的空快照不能确认当前账号没有档案。
+        if (snapshot.empty && snapshot.metadata.fromCache) {
+          throw new Error("An empty cached snapshot cannot confirm profile status");
+        }
+        const cloudPassports = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setPassports(cloudPassports);
+        setProfileLoadStatus(snapshot.metadata.fromCache ? "cached" : "ready");
+        try {
+          if (!snapshot.metadata.fromCache) savePassportsToStorage(cloudPassports, uid);
+        } catch (error) {
+          console.warn("Could not cache child profiles", error);
+        }
+      } catch (err) {
+        console.error("Failed to load passports from Firestore", err);
+        if (cancelled) return;
+        const cachedPassports = loadPassportsFromStorage(uid);
+        setPassports(cachedPassports ?? []);
+        setProfileLoadStatus(cachedPassports === null ? "error" : "cached");
+      }
+    }
+
+    loadProfiles();
+    return () => { cancelled = true; };
+  }, [currentUser, profileLoadAttempt]);
+
+  function handleRetryProfiles() {
+    setProfileLoadStatus("loading");
+    setProfileLoadAttempt((attempt) => attempt + 1);
+  }
 
   const showAuthGate = authChecking || !authReady;
 
@@ -512,8 +521,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
     } else {
       await setDoc(storyRef, { ...changes, createdAt: updatedAt });
     }
-    // Expand the child associated with the saved story when returning home.
-    if (storyOriginHref === "/") saveWorkshopChild(uid, moduleDefinition.childId);
+    saveWorkshopChild(uid, moduleDefinition.childId);
     if (workshopReturn) {
       clearWorkshopEdits(draftStorageKey);
       try {
@@ -578,7 +586,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
       const response = await fetch("/api/generate-story", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${await user.getIdToken()}` },
-        body: JSON.stringify(input),
+        body: JSON.stringify({ ...input, title }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.reason || result.error || "Could not generate the story. Please try again.");
@@ -611,8 +619,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
 
   /** @module Opening the editor from the story list */
   function handleModuleEdit(story) {
-    // Remember which child owns the story before leaving home so its section reopens on return or browser Back.
-    if (!initialProfileId) saveWorkshopChild(currentUser?.uid, story.childId);
+    saveWorkshopChild(currentUser?.uid, story.childId);
     const href = `/stories/${encodeURIComponent(story.id)}/edit`;
     router.push(initialProfileId ? `${href}?from=profile` : href);
   }
@@ -634,7 +641,6 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         return;
       }
     }
-    if (!initialProfileId) saveWorkshopChild(currentUser?.uid, childId);
     router.push(`/stories/new?${params}`);
   }
 
@@ -646,7 +652,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
     const passportRef = doc(passportsRef, passport.id);
     // Keep the creation time stable across transaction retries and later edits.
     const newCreatedAt = new Date().toISOString();
-    const { defaults, createdAt } = await runTransaction(db, async (transaction) => {
+    const { defaults, createdAt, isNewProfile } = await runTransaction(db, async (transaction) => {
       // All profile saves read and write the same account document so concurrent saves across tabs recheck the latest profile list.
       await transaction.get(accountRef);
       const existing = await transaction.get(passportRef);
@@ -678,7 +684,8 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         });
       }
 
-      const createdAt = existing.exists() ? existing.data().createdAt : newCreatedAt;
+      const isNewProfile = !existing.exists();
+      const createdAt = isNewProfile ? newCreatedAt : existing.data().createdAt;
       transaction.set(accountRef, { passportsUpdatedAt: serverTimestamp() }, { merge: true });
       transaction.set(passportRef, {
         ...passport,
@@ -686,8 +693,9 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         updatedAt: serverTimestamp(),
         ...(initializeStories && { defaultStoriesInitializedAt: serverTimestamp() }),
       }, { merge: true });
-      return { defaults: stories, createdAt };
+      return { defaults: stories, createdAt, isNewProfile };
     });
+    if (isNewProfile) saveWorkshopChild(uid, passport.id);
     if (defaults.length) {
       const newIds = new Set(defaults.map(story => story.id));
       const nextModules = [...modules.filter(story => !newIds.has(story.id)), ...defaults];
@@ -765,7 +773,7 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         ? "Profile not found."
         : !passports.length && "Create a communication passport to personalize stories for your child.");
 
-    const showEditor = !storyReader && !showWorkshop && !modulesLoading && !storyError;
+    const showEditor = !storyReader && !showWorkshop && !accountDataLoading && !storyError;
     const heading = (
       <div>
         {!childReader && (savingModule ? (
@@ -777,13 +785,13 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         {!showEditor && storyPassport && <p className="muted">{storyPassport.childName}</p>}
       </div>
     );
-    const showReader = storyReader && !modulesLoading && !storyError;
+    const showReader = storyReader && !accountDataLoading && !storyError;
 
     return (
       <PortalShell childReading={childReader}>
         <main className={`reader-shell story-editor-page${storyReader ? " story-reading-page" : ""}${showWorkshop ? ` ${workshopStyles.page}` : ""}`}>
-          {!showReader && (!showWorkshop || modulesLoading || storyError) && <header className="reader-top">{heading}</header>}
-          {modulesLoading ? (
+          {!showReader && (!showWorkshop || accountDataLoading || storyError) && <header className="reader-top">{heading}</header>}
+          {accountDataLoading ? (
             <p role="status">{t("Loading…")}</p>
           ) : storyError ? (
             <p role="alert">{t(storyError)}</p>
@@ -848,11 +856,14 @@ export default function ParentPortal({ initialProfileId = null, storyEditor = nu
         <PortalDashboard
           key={currentUser?.uid}
           initialProfileId={initialProfileId}
+          creatingProfile={creatingProfile}
           onSignOut={handleSignOut}
           user={currentUser}
           passports={passports}
           modules={profileStories}
-          loading={modulesLoading}
+          loading={initialProfileId || creatingProfile ? accountDataLoading : modulesLoading}
+          profileLoadStatus={profileLoadStatus}
+          onRetryProfiles={handleRetryProfiles}
           loadError={dataError}
           onSavePassport={handleSavePassport}
           onDeletePassport={handleDeletePassport}

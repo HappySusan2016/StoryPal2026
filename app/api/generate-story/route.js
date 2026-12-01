@@ -2,7 +2,7 @@
 import { candidateModels, fetchGemini } from "../../lib/gemini";
 import { reserveStepQuota, settleStepQuota } from "../../lib/stepQuota";
 import { buildStoryPrompt, normalizeGeneratedChoices, toStoryModuleSteps, validateGeneratedStory } from "../../lib/generatedStory";
-import { getStorySetup, storySteps } from "../../lib/storyWorkshop";
+import { getStorySetup, screenStoryText, storySteps } from "../../lib/storyWorkshop";
 
 export const maxDuration = 60;
 
@@ -18,6 +18,7 @@ export async function POST(request) {
   const input = await request.json().catch(() => null);
   if (!input || typeof input.childId !== "string" || !/^[^/]{1,160}$/.test(input.childId)
     || input.childId === "." || input.childId === ".."
+    || (input.title !== undefined && typeof input.title !== "string")
     || !storySteps.every((key) => typeof input.picks?.[key] === "string"
       && /^(?:[0-8]|other|focus)$/.test(input.picks[key]))
     || !storySteps.every((key) => typeof input.custom?.[key] === "string" && input.custom[key].length <= 500)) {
@@ -33,12 +34,14 @@ export async function POST(request) {
     signal.throwIfAborted();
     const passport = await quota.db.collection("users").doc(quota.uid).collection("passports").doc(input.childId).get();
     if (!passport.exists) return Response.json({ error: "Profile not found." }, { status: 404 });
-    const setup = getStorySetup(passport.data(), input.picks, input.custom);
+    const profile = passport.data();
+    const setup = getStorySetup(profile, input.picks, input.custom);
     if (!["SCENARIO", "FOCUS", "TONE", "PARENT_GOAL"].every((key) => setup.values[key])) {
       return Response.json({ error: "Check your story choices and remove personal details from custom answers." }, { status: 400 });
     }
 
-    const prompt = buildStoryPrompt(setup);
+    const title = screenStoryText(input.title, typeof profile.childName === "string" ? profile.childName : "");
+    const prompt = buildStoryPrompt(setup, title);
     let correction = "";
     let modelIndex = 0;
     for (let attempt = 0; attempt < 2; attempt += 1) {

@@ -7,7 +7,8 @@ import { useTranslation } from "../hooks/useTranslation";
 import { getNewestProfiles, toMillis } from "../lib/portalData";
 import { getDefaultStoryTemplate } from "../lib/defaultModules";
 import { subscribeToReadingPageCounts } from "../lib/readingSessions";
-import { clearWorkshopChild, getWorkshopChild } from "../lib/workshopSelection";
+import ChildProfileFilter from "./ChildProfileFilter";
+import { getWorkshopChild } from "../lib/workshopSelection";
 
 import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import PassportFields from "./PassportFields";
@@ -17,11 +18,14 @@ import { hasDuplicateChildName, updatePassportFromForm } from "../lib/passportFi
 /** @module Parent dashboard and child profile details */
 export default function PortalDashboard({
   initialProfileId = null,
+  creatingProfile = false,
   onSignOut,
   user,
   passports,
   modules,
   loading,
+  profileLoadStatus,
+  onRetryProfiles,
   loadError,
   onSavePassport,
   onDeletePassport,
@@ -42,33 +46,36 @@ export default function PortalDashboard({
   const uid = user?.uid;
 
   /** @module Expanded child sections in the Story Workshop */
-  const orderedPassports = profileId ? passports : getNewestProfiles(passports);
-  const [returnChildId] = useState(() => profileId ? null : getWorkshopChild(uid));
-  const [expansionByChild, setExpansionByChild] = useState(() => new Map());
-  // Expand the child associated with a story being created or edited, or default to the first child in sorted order.
-  const defaultExpandedChildId = orderedPassports.find(({ id }) => id === returnChildId)?.id
-    ?? orderedPassports[0]?.id;
+  const hasProfiles = passports.length > 0;
+  const orderedPassports = getNewestProfiles(passports);
+  const [rememberedChildId] = useState(() => profileId || creatingProfile ? null : getWorkshopChild(uid));
+  const [selectedChildId, setSelectedChildId] = useState(null);
+  // Empty string means user explicitly selected "All Children", null means not filtered yet.
+  const selectedProfile = selectedChildId === ""
+    ? null
+    : orderedPassports.find(({ id }) => id === (selectedChildId ?? rememberedChildId))
+      ?? orderedPassports[0];
+  const visiblePassports = selectedProfile ? [selectedProfile] : orderedPassports;
+  const [collapsedChildren, setCollapsedChildren] = useState(() => new Set());
 
-  useEffect(() => {
-    if (!profileId) clearWorkshopChild(uid);
-  }, [profileId, uid]);
-
-  // Toggle each child's section independently.
-  function isWorkshopChildExpanded(childId) {
-    return expansionByChild.get(childId) ?? childId === defaultExpandedChildId;
+  function handleSelectChild(childId) {
+    setSelectedChildId(childId);
+    setCollapsedChildren(new Set());
   }
 
   function handleToggleWorkshopChild(childId) {
-    setExpansionByChild((previous) => {
-      const expanded = previous.get(childId) ?? childId === defaultExpandedChildId;
-      return new Map(previous).set(childId, !expanded);
+    setCollapsedChildren((previous) => {
+      const next = new Set(previous);
+      if (next.has(childId)) next.delete(childId);
+      else next.add(childId);
+      return next;
     });
   }
 
   /** @module Dashboard page counts aggregated across the current account's existing profiles */
   const [readingPageCounts, setReadingPageCounts] = useState(null);
   useEffect(() => {
-    if (!uid || profileId) return;
+    if (!uid || profileId || creatingProfile) return;
     return subscribeToReadingPageCounts(
       uid,
       (counts) => setReadingPageCounts({ uid, counts }),
@@ -77,7 +84,7 @@ export default function PortalDashboard({
         setReadingPageCounts({ uid, counts: null });
       },
     );
-  }, [uid, profileId]);
+  }, [uid, profileId, creatingProfile]);
   const counts = readingPageCounts?.uid === uid ? readingPageCounts?.counts : null;
   const pagesRead = counts
     ? passports.reduce((total, passport) => total + (counts.get(passport.id) || 0), 0)
@@ -144,6 +151,18 @@ export default function PortalDashboard({
         <PassportFields passport={existing} basicOnly={!existing} />
         {passportError && <p className="notice error" role="alert">{t(passportError)}</p>}
       </>
+    );
+  }
+
+  /** @module Common profile form for home page and create wizard */
+  function renderCreateProfileForm() {
+    return (
+      <form onInput={() => setPassportError("")} onSubmit={handleSave}>
+        {renderDetails()}
+        <button className="primary" disabled={busy || loading}>
+          {t("Save child profile")} <span>→</span>
+        </button>
+      </form>
     );
   }
 
@@ -248,12 +267,52 @@ export default function PortalDashboard({
       <p className="hint">{t("No stories yet. Make the first one above.")}</p>
     );
   }
+  /** @module Profile loading placeholder and retry button */
+  const profileLoadFailed = profileLoadStatus === "error";
+  const profileLoadFailure = profileLoadFailed && (
+    <div className="card workshop-load-error">
+      <p role="alert">{t("Could not load child profiles.")}</p>
+      <button className="secondary" type="button" onClick={onRetryProfiles}>{t("Retry")}</button>
+    </div>
+  );
+  const workshopPlaceholder = profileLoadStatus === "loading" ? (
+    <div className="card workshop-skeleton" role="status" aria-label={t("Loading…")}>
+      <span aria-hidden="true" />
+      <span aria-hidden="true" />
+      <span aria-hidden="true" />
+    </div>
+  ) : profileLoadFailure;
+
+  /** @module Profile creation wizard */
+  if (creatingProfile) {
+    return (
+      <main className="workspace profile-create-page">
+        <Link className="back profile-back" href="/">{t("← Back to your space")}</Link>
+        <section className="profile-form-card">
+          <h1>{t("Create profile")}</h1>
+          <p>{t("Create a communication passport to personalize stories for your child.")}</p>
+          {loadError && <p className="notice error" role="alert">{t(loadError)}</p>}
+          {profileLoadFailure}
+          {renderCreateProfileForm()}
+        </section>
+      </main>
+    );
+  }
+
   if (initialProfileId && loading)
     return (
       <main className="workspace" role="status">
         {t("Loading…")}
       </main>
     );
+  if (initialProfileId && profileLoadFailed)
+    return (
+      <main className="workspace">
+        {profileLoadFailure}
+        <Link href="/">{t("← Back to your space")}</Link>
+      </main>
+    );
+
   if (initialProfileId && !profile)
     return (
       <main className="workspace">
@@ -398,51 +457,51 @@ export default function PortalDashboard({
               </div>
             ))}
           </section>
-          <section className="workspace-grid" aria-labelledby="guide-title">
-            <div className="section-head dashboard-module-head"><h2 id="guide-title">{t("Guide")}</h2></div>
-            <div className="profile-form-card">
-              <div className="section-label">{t("STEP 1 · ADD A PROFILE")}</div>
-              <h2>{t("Who is this story for?")}</h2>
-              <p>
-                {t(
-                  "Create a communication passport to personalize stories for your child.",
-                )}
-              </p>
-              <form
-                onInput={() => setPassportError("")}
-                onSubmit={async (e) => {
-                  await handleSave(e);
-                }}
-              >
-                {renderDetails()}
-                <button className="primary" disabled={busy || loading}>
-                  {t("Save child profile")} <span>→</span>
-                </button>
-              </form>
-              <p className="hint">
-                {t(
-                  "You can add communication notes and calming cues on the profile page afterwards.",
-                )}
-              </p>
-            </div>
-            <div className="profiles-section">
-              <div className="section-head">
-                <div>
-                  <div className="section-label">
-                    {t("STEP 2 · MAKE A STORY")}
-                  </div>
-                  <h2>{t("Story workshop")}</h2>
-                </div>
-              </div>
-              <p className="section-intro">
-                {t(
-                  "Choose a profile and enter a story title. Set up your story, generate it with AI, then edit each page.",
-                )}
-              </p>
-              {loading ? (
-                <p role="status">{t("Loading…")}</p>
+          {workshopPlaceholder || (
+            <section
+              className={hasProfiles ? "workspace-grid workspace-grid-with-profiles" : "workspace-grid"}
+              aria-labelledby={hasProfiles ? "workshop-title" : "guide-title"}
+            >
+              {hasProfiles ? (
+                <ChildProfileFilter
+                  passports={orderedPassports}
+                  selectedId={selectedProfile?.id || ""}
+                  onSelect={handleSelectChild}
+                  showCreateLink
+                />
               ) : (
-                orderedPassports.map((p) => (
+                <>
+                  <div className="section-head dashboard-module-head"><h2 id="guide-title">{t("Guide")}</h2></div>
+                  <div className="profile-form-card">
+                    <div className="section-label">{t("STEP 1 · ADD A PROFILE")}</div>
+                    <h2>{t("Who is this story for?")}</h2>
+                    <p>
+                      {t(
+                        "Create a communication passport to personalize stories for your child.",
+                      )}
+                    </p>
+                    {renderCreateProfileForm()}
+                    <p className="hint">
+                      {t(
+                        "You can add communication notes and calming cues on the profile page afterwards.",
+                      )}
+                    </p>
+                  </div>
+                </>
+              )}
+              <div className="profiles-section">
+                <div className="section-head">
+                  <div>
+                    {!hasProfiles && <div className="section-label">{t("STEP 2 · MAKE A STORY")}</div>}
+                    <h2 id="workshop-title">{t("Story workshop")}</h2>
+                  </div>
+                </div>
+                {!hasProfiles && (
+                  <p className="section-intro">
+                    {t("Choose a profile and enter a story title. Set up your story, generate it with AI, then edit each page.")}
+                  </p>
+                )}
+                {visiblePassports.map((p) => (
                   <article className="profile-card" key={p.id}>
                     <div className="profile-head">
 
@@ -488,21 +547,23 @@ export default function PortalDashboard({
                     <button
                       className="secondary workshop-stories-toggle"
                       type="button"
-                      aria-expanded={isWorkshopChildExpanded(p.id)}
+                      aria-expanded={!collapsedChildren.has(p.id)}
                       aria-controls={`workshop-stories-${p.id}`}
                       aria-label={`${t("Stories")} · ${p.childName}`}
                       onClick={() => handleToggleWorkshopChild(p.id)}
                     >
-                      {t("Stories")} <span aria-hidden="true">{isWorkshopChildExpanded(p.id) ? "▾" : "▸"}</span>
+                      {t("Stories")} <span aria-hidden="true">{!collapsedChildren.has(p.id) ? "▾" : "▸"}</span>
                     </button>
-                    <div id={`workshop-stories-${p.id}`} hidden={!isWorkshopChildExpanded(p.id)}>
-                      {renderStories(modules.filter((m) => m.childId === p.id))}
+                    <div id={`workshop-stories-${p.id}`} hidden={collapsedChildren.has(p.id)}>
+                      {loading
+                        ? <p role="status">{t("Loading…")}</p>
+                        : renderStories(modules.filter((m) => m.childId === p.id))}
                     </div>
                   </article>
-                ))
-              )}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          )}
           <section className="card" style={{ marginTop: 22 }}>
             <h2>{t("Interactive Parent Training")}</h2>
             <p>

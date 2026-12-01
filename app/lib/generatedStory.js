@@ -26,19 +26,25 @@ Avoid sensory sensitivities and triggers in all child-facing fields and illustra
 For each page with a question, including choice and input pages, include the requested wait time in its parent guide, translated as needed.`;
 
 /** Combine the main template, scenario-specific rules, and all output constraints. */
-export function buildStoryPrompt(setup) {
+export function buildStoryPrompt(setup, title = "") {
   const reflectionIndex = setup.stages.indexOf("reflection");
   const pagePlan = setup.stages.map((stage, index) => index === reflectionIndex
     ? `Page ${index + 1}: stage "${stage}", type "multiple_choice". Include ${JSON.stringify(setup.breakChoice)} in choices and count it toward the choice limit.`
     : `Page ${index + 1}: stage "${stage}".`).join("\n");
-  const values = { ...setup.values, BREAK_CHOICE: JSON.stringify(setup.breakChoice), PAGE_PLAN: pagePlan };
+  const values = {
+    ...setup.values,
+    STORY_TITLE: JSON.stringify(title || null),
+    BREAK_CHOICE: JSON.stringify(setup.breakChoice),
+    PAGE_PLAN: pagePlan,
+  };
   const scenarioText = setup.scenario?.prompt
     || "Create a calm, predictable sequence for the parent's custom scenario: $SCENARIO. Goal: $PARENT_GOAL.";
-  return fillStoryTemplate([
+  const outputPrompt = [
     masterStoryPrompt,
     scenarioText,
     outputInstructions,
-  ].join("\n\n"), values);
+  ].join("\n\n");
+  return fillStoryTemplate(outputPrompt, values);
 }
 
 function wordTokens(text, segmenter) {

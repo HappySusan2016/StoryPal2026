@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import Image from "next/image";
 import { auth } from "../lib/firebaseClient";
 import { ArrowDown, ArrowUp, ImagePlus, Pencil, Sparkles, X } from "lucide-react";
@@ -77,6 +77,15 @@ function getEditorDraft(story, steps) {
     childId: story?.childId || "",
     steps,
     stageDesign: story?.stageDesign ?? null,
+  };
+}
+
+/** @module Cover image generation parameters */
+function getCoverImageInput(title, steps) {
+  const descriptions = steps.map((step) => step.imageDescription?.trim() || step.message?.trim()).filter(Boolean);
+  const descriptionLimit = Math.floor(16000 / Math.max(descriptions.length, 1));
+  return {
+    cover: { title: title.trim(), descriptions: descriptions.map((description) => description.slice(0, descriptionLimit)) },
   };
 }
 
@@ -252,64 +261,110 @@ export default function StoryModules({
   const isValid = validateModule({ title, steps }) && !hasIncompleteGuide && !exceedsBudget;
 
   /** @module Shared compression for uploads and generation, with concurrent replacements and submissions blocked during processing */
-  const imageJobRef = useRef(null);
-  const [imageJob, setImageJob] = useState(null);
-  const [imageError, setImageError] = useState(null);
+  const imageJobsRef = useRef(new Map());
+  const [imageJobs, setImageJobs] = useState(() => new Map());
+  const [imageErrors, setImageErrors] = useState({});
+  const [automaticImageQueue] = useState(() => {
+    if (!isNewDraft) return [];
+    const queue = [];
+    if (title.trim() && (!coverImage.trim() || coverImage === defaultCover)) {
+      queue.push({ stepId: null, input: getCoverImageInput(title, steps) });
+    }
+    for (const step of steps) {
+      if (!step.imageUrl?.trim() && step.imageDescription?.trim()) {
+        queue.push({ stepId: step.id, input: { description: step.imageDescription } });
+      }
+    }
+    return queue;
+  });
+  const [generatingImages, setGeneratingImages] = useState(automaticImageQueue.length > 0);
+  const imagesBusy = generatingImages || imageJobs.size > 0;
 
-  async function handleImageChange(stepId, loadImage, generating = false) {
-    if (imageJobRef.current || saving) return;
-    const job = { stepId, generating };
-    imageJobRef.current = job;
-    setImageJob(job);
-    setImageError(null);
+  async function handleImageChange(stepId, loadImage, generating = false, signal) {
+    const jobs = imageJobsRef.current;
+    if (saving || signal?.aborted || jobs.has(stepId) || (!signal && (generatingImages || jobs.size))) return;
+    jobs.set(stepId, { generating });
+    setImageJobs(new Map(jobs));
+    setImageErrors((previous) => ({ ...previous, [stepId]: "" }));
     try {
-      const image = await encodeStoryImage(await loadImage(), { cropToCoverRatio: generating });
+      const file = await loadImage();
+      if (signal?.aborted) return;
+      const image = await encodeStoryImage(file, { cropToCoverRatio: generating });
+      if (signal?.aborted) return;
       if (stepId) updateStep(stepId, "imageUrl", image);
       else setCoverImage(image);
     } catch (error) {
+      if (signal?.aborted) return;
       const message = error.name === "TimeoutError" ? "Image generation timed out. Please try again."
         : error instanceof TypeError || error instanceof DOMException
           ? "Could not prepare this image. Please try again."
           : error.message;
-      setImageError({ stepId, message });
+      setImageErrors((previous) => ({ ...previous, [stepId]: message }));
     } finally {
-      imageJobRef.current = null;
-      setImageJob(null);
+      jobs.delete(stepId);
+      if (!signal?.aborted) setImageJobs(new Map(jobs));
     }
   }
 
-  function handleGenerateImage(stepId, input) {
-    handleImageChange(stepId, async () => {
+  function handleGenerateImage(stepId, input, signal) {
+    return handleImageChange(stepId, async () => {
       const user = auth.currentUser;
       if (!user) throw new Error("Please sign in again.");
       const token = await user.getIdToken();
+      if (auth.currentUser?.uid !== user.uid) throw new Error("Please sign in again.");
+      const timeout = AbortSignal.timeout(60000);
       const response = await fetch("/api/generate-story-image", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ...input, childId: childId || null }),
-        signal: AbortSignal.timeout(60000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
         throw new Error(data?.error || "AI could not generate an illustration. Please try again.");
       }
       return response.blob();
-    }, true);
+    }, true, signal);
   }
 
   function handleGenerateCover() {
-    const descriptions = steps.map((step) => step.imageDescription?.trim() || step.message?.trim()).filter(Boolean);
-    const descriptionLimit = Math.floor(16000 / Math.max(descriptions.length, 1));
-    handleGenerateImage(null, {
-      cover: { title: title.trim(), descriptions: descriptions.map((description) => description.slice(0, descriptionLimit)) },
-    });
+    return handleGenerateImage(null, getCoverImageInput(title, steps));
   }
 
+  const generateAutomaticImages = useEffectEvent(async (signal) => {
+    const uid = auth.currentUser?.uid;
+    let nextImageIndex = 0;
+
+    async function generateNextImages() {
+      while (!signal.aborted && auth.currentUser?.uid === uid && nextImageIndex < automaticImageQueue.length) {
+        const { stepId, input } = automaticImageQueue[nextImageIndex++];
+        await handleGenerateImage(stepId, input, signal);
+      }
+    }
+
+    await Promise.all([generateNextImages(), generateNextImages()]);
+    if (!signal.aborted) setGeneratingImages(false);
+  });
+
+  useEffect(() => {
+    if (!automaticImageQueue.length) return;
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) void generateAutomaticImages(controller.signal);
+    });
+    return () => controller.abort();
+  }, [automaticImageQueue]);
+
   function renderImageFeedback(stepId) {
-    if (imageError?.stepId === stepId) return <p role="alert" className="story-image-error">{t(imageError.message)}</p>;
-    if (imageJob?.stepId === stepId) {
+    if (imageErrors[stepId]) return <p role="alert" className="story-image-error">{t(imageErrors[stepId])}</p>;
+    const imageJob = imageJobs.get(stepId);
+    if (imageJob) {
       const status = stepId ? "Generating illustration…" : "Generating cover…";
-      return <p role="status" className="story-image-status">{t(imageJob.generating ? status : "Preparing image…")}</p>;
+      return (
+        <p role="status" className={imageJob.generating ? "story-image-status is-generating" : "story-image-status"}>
+          {t(imageJob.generating ? status : "Preparing image…")}
+        </p>
+      );
     }
     return null;
   }
@@ -330,7 +385,7 @@ export default function StoryModules({
       stageDesign,
       fontPreset: sceneFont || "classic",
     };
-    if (!isValid || imageJobRef.current) return;
+    if (!isValid || generatingImages || imageJobsRef.current.size) return;
     onSave(moduleDefinition);
   };
 
@@ -358,11 +413,11 @@ export default function StoryModules({
           )}
           {/* Place the cover in a separate section after the prototype's story summary. */}
           <div className="story-preview-cover-edit">
-            <StoryImageUpload src={resolvedCoverImage} alt={t("Story cover")} cover disabled={Boolean(imageJob)}
+            <StoryImageUpload src={resolvedCoverImage} alt={t("Story cover")} cover disabled={imagesBusy}
               onUpload={(file) => handleImageChange(null, () => file)} />
             {/* <p className="story-preview-cover-hint">{t("Recommended cover size: 1500 × 1000 px (3:2).")}</p> */}
             <button type="button" className="story-editor-button story-image-generate"
-              disabled={Boolean(imageJob) || saving || !title.trim()} onClick={handleGenerateCover}>
+              disabled={imagesBusy || saving || !title.trim()} onClick={handleGenerateCover}>
               <Sparkles size={16} aria-hidden="true" />
               {t("Generate cover with AI")}
             </button>
@@ -397,21 +452,21 @@ export default function StoryModules({
                         aria-label={t("Move up")} onClick={() => moveStep(step.id, "up")}><ArrowUp size={16} aria-hidden="true" /></button>
                       <button type="button" className="story-editor-button is-icon" disabled={index === steps.length - 1}
                         aria-label={t("Move down")} onClick={() => moveStep(step.id, "down")}><ArrowDown size={16} aria-hidden="true" /></button>
-                      {edited && original && <button type="button" className="story-editor-button" disabled={imageJob?.stepId === step.id}
+                      {edited && original && <button type="button" className="story-editor-button" disabled={generatingImages || imageJobs.has(step.id)}
                         onClick={() => setSteps((current) => current.map((item) => item.id === step.id ? original : item))}>{t("Undo edits")}</button>}
-                      <button type="button" className="story-editor-button is-danger" disabled={imageJob?.stepId === step.id}
+                      <button type="button" className="story-editor-button is-danger" disabled={generatingImages || imageJobs.has(step.id)}
                         onClick={() => handleDeleteStep(step)}>{t("Delete")}</button>
                     </div>
                   </div>
                   <div className="story-preview-page-body">
                     <div className="story-preview-picture">
-                      <StoryImageUpload src={step.imageUrl} alt={t("Step preview")} disabled={Boolean(imageJob)}
+                      <StoryImageUpload src={step.imageUrl} alt={t("Step preview")} disabled={imagesBusy}
                         onUpload={(file) => handleImageChange(step.id, () => file)} />
                       <StoryTextField label={t("Illustration description")} value={step.imageDescription} rows={3}
                         context={templateContext} onValueChange={(value) => updateStep(step.id, "imageDescription", value)} />
                       {renderImageFeedback(step.id)}
                       <button type="button" className="story-editor-button story-image-generate"
-                        disabled={Boolean(imageJob) || !step.imageDescription?.trim()}
+                        disabled={imagesBusy || !step.imageDescription?.trim()}
                         onClick={() => handleGenerateImage(step.id, { description: step.imageDescription })}>
                         <Sparkles size={16} aria-hidden="true" />
                         {t("Generate illustration with AI")}
@@ -474,11 +529,12 @@ export default function StoryModules({
         </div>
 
         <footer className="story-editor-card story-preview-toolbar story-preview-footer">
-          <p role="status">{t(exceedsBudget ? "This story is too large to save. Replace a large image or remove a page."
+          <p role="status" className={generatingImages ? "is-generating" : undefined}>{t(generatingImages ? "Generating story images…"
+            : exceedsBudget ? "This story is too large to save. Replace a large image or remove a page."
             : hasIncompleteGuide ? "Complete all three fields in the parent guide before saving."
             : changed ? "You've edited this story." : "No edits yet.")}</p>
           <button type="button" className="story-editor-button is-primary" onClick={handleSave}
-            disabled={!isValid || Boolean(imageJob) || saving}
+            disabled={!isValid || imagesBusy || saving}
             data-telemetry={isUpdating ? "parent_story_update" : "parent_story_save"}>
             {t(saving ? "Saving story…" : isUpdating ? "Update story" : "Save story")}
           </button>

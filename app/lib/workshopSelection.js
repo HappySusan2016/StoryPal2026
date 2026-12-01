@@ -20,13 +20,3 @@ export function saveWorkshopChild(uid, childId) {
     // Fall back to expanding the first child when session storage is unavailable.
   }
 }
-
-/** Clear the selection after the home page reads it. */
-export function clearWorkshopChild(uid) {
-  if (!uid) return;
-  try {
-    window.sessionStorage.removeItem(`${selectionKey}.${uid}`);
-  } catch {
-    // Skip cleanup when session storage is unavailable.
-  }
-}
