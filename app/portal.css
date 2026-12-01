@@ -835,20 +835,82 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    gap: 12px 28px;
-    padding: 14px;
-    background: var(--cream, #f8f5ed);
+    gap: 12px 20px;
+    padding: 14px 16px;
+    border-radius: var(--radius);
+    background: var(--cream);
   }
   .dashboard-profile-filter .kid-pick {
-    margin-bottom: 0;
+    flex: 1 1 260px;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-start;
+    margin: 0;
   }
-  .dashboard-profile-filter > a {
-    color: #2459c4;
-    font-size: 14px;
-    white-space: nowrap;
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .dashboard-profile-filter .kid-pick button,
+  .dashboard-profile-filter .profile-filter-create {
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 8px 15px;
+    line-height: 20px;
+  }
+  .dashboard-profile-filter .kid-pick button {
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .dashboard-profile-filter .kid-pick button:hover {
+    border-color: var(--sage);
+  }
+  .dashboard-profile-filter .kid-pick button[aria-pressed="true"] {
+    border-color: var(--sage);
+    background: var(--mint-2);
+  }
+  .dashboard-profile-filter .profile-filter-create {
+    box-sizing: border-box;
+    margin-inline-start: auto;
+    justify-content: center;
+    gap: 6px;
+    background: var(--white);
+    border-color: var(--line);
+    cursor: pointer;
+    transition: background-color 0.2s;
+  }
+  .dashboard-profile-filter .profile-filter-create:hover {
+    background: var(--mint-2);
+  }
+  .profile-filter-plus {
+    display: grid;
+    place-items: center;
+    flex: 0 0 12px;
+    height: 12px;
+  }
+  .profile-filter-plus::before,
+  .profile-filter-plus::after {
+    content: "";
+    grid-area: 1 / 1;
+  }
+  .profile-filter-plus::before {
+    width: 12px;
+    border-top: 2px solid currentColor;
+  }
+  .profile-filter-plus::after {
+    height: 12px;
+    border-inline-start: 2px solid currentColor;
+  }
+  .dashboard-profile-filter :is(button, a):focus-visible {
+    outline: 2px solid var(--green-deep);
+    outline-offset: 2px;
+  }
+  @media (max-width: 600px) {
+    .dashboard-profile-filter .profile-filter-create {
+      width: 100%;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dashboard-profile-filter .profile-filter-create {
+      transition: none;
+    }
   }
   .profile-create-page {
     max-width: 560px;

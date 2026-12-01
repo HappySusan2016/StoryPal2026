@@ -17,7 +17,12 @@ export default function ChildProfileFilter({ passports, selectedId, onSelect, sh
           </button>
         ))}
       </div>
-      {showCreateLink && <Link href="/profiles/new">{t("Create profile")}</Link>}
+      {showCreateLink && (
+        <Link className="secondary profile-filter-create" href="/profiles/new">
+          <span className="profile-filter-plus" aria-hidden="true" />
+          {t("Create profile")}
+        </Link>
+      )}
     </div>
   );
 }
