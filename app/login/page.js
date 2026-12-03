@@ -4,7 +4,7 @@ import PortalAuth from "../components/PortalAuth";
 export default function LoginPage() {
   return (
     <PortalShell>
-      <main className="auth-wrap">
+      <main className="auth-wrap go-to-login">
         <PortalAuth />
       </main>
     </PortalShell>
