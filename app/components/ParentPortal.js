@@ -597,7 +597,10 @@ export default function ParentPortal({ initialProfileId = null, creatingProfile 
         body: JSON.stringify({ ...input, title }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.reason || result.error || "Could not generate the story. Please try again.");
+      if (!response.ok) {
+        const message = result.reason || result.error || "Could not generate the story. Please try again.";
+        throw new Error(result.requestId ? `${message} (ID: ${result.requestId})` : message);
+      }
       workshopStory.current = {
         key,
         profileVersion: result.profileVersion,
