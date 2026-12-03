@@ -6,28 +6,6 @@ import { getStoryProfileVersion, getStorySetup, screenStoryText, storySteps } fr
 
 export const maxDuration = 60;
 
-/** @module Story generation API */
-/** Log only known error messages and codes. */
-function logStoryError(requestId, stage, status, error) {
-  const knownMessages = [
-    "Invalid GEMINI_STEP_DAILY_LIMIT",
-    "Step quota reservation missing",
-    "Step quota reservation expired",
-    "Missing GEMINI_API_KEY",
-  ];
-  const safeCode = (value) => Number.isSafeInteger(value)
-    || (typeof value === "string" && /^[a-zA-Z0-9_/-]{1,80}$/.test(value)) ? value : undefined;
-  console.error("Story generation unavailable", {
-    requestId,
-    stage,
-    status,
-    errorName: safeCode(error?.name),
-    errorCode: safeCode(error?.code),
-    causeCode: safeCode(error?.cause?.code),
-    reason: knownMessages.find((message) => message === error?.message),
-  });
-}
-
 /** Log only the model's status code. The upstream body may contain profile data. */
 function getGeminiStatus(value) {
   return typeof value === "string" && /^[A-Z_]{1,40}$/.test(value) ? value : undefined;
@@ -35,12 +13,8 @@ function getGeminiStatus(value) {
 
 /** Reuse account authentication and generation quota handling, and release the quota on failure. */
 export async function POST(request) {
-  const requestId = crypto.randomUUID();
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    logStoryError(requestId, "configuration", 503, new Error("Missing GEMINI_API_KEY"));
-    return Response.json({ error: "Story generation is unavailable.", requestId }, { status: 503 });
-  }
+  if (!apiKey) return Response.json({ error: "Story generation is unavailable." }, { status: 503 });
   const input = await request.json().catch(() => null);
   if (!input || typeof input.childId !== "string" || !/^[^/]{1,160}$/.test(input.childId)
     || input.childId === "." || input.childId === ".."
@@ -55,14 +29,11 @@ export async function POST(request) {
   let quota;
   let settled = false;
   const attempts = [];
-  let stage = "reserve_quota";
   try {
     quota = await reserveStepQuota(request);
     signal.throwIfAborted();
-    stage = "read_profile";
     const passport = await quota.db.collection("users").doc(quota.uid).collection("passports").doc(input.childId).get();
     if (!passport.exists) return Response.json({ error: "Profile not found." }, { status: 404 });
-    stage = "prepare_story";
     const profile = passport.data();
     const setup = getStorySetup(profile, input.picks, input.custom);
     if (!["SCENARIO", "FOCUS", "TONE", "PARENT_GOAL"].every((key) => setup.values[key])) {
@@ -77,7 +48,6 @@ export async function POST(request) {
       let generated;
       for (; modelIndex < candidateModels.length; modelIndex += 1) {
         const model = candidateModels[modelIndex];
-        stage = "call_gemini";
         const response = await fetchGemini(`${model}:generateContent`, apiKey, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -99,7 +69,6 @@ export async function POST(request) {
           }
           continue;
         }
-        stage = "validate_story";
         const payload = await response.json().catch(() => null);
         signal.throwIfAborted();
         const candidate = payload?.candidates?.[0];
@@ -129,7 +98,6 @@ export async function POST(request) {
       if (!correction) {
         const steps = toStoryModuleSteps(generated.pages);
         signal.throwIfAborted();
-        stage = "settle_quota";
         await settleStepQuota(quota, true);
         settled = true;
         return Response.json({ steps, profileVersion: getStoryProfileVersion(profile) });
@@ -142,13 +110,11 @@ export async function POST(request) {
     console.warn("Story generation failed", attempts);
     return Response.json({ error: "AI could not generate a valid story. Please try again.", reason, attempts }, { status: 502 });
   } catch (error) {
-    if (error?.status) return Response.json({ error: error.message }, { status: error.status });
-    const status = signal.aborted ? 504 : 503;
-    logStoryError(requestId, stage, status, error);
-    return Response.json({ error: "Story generation is unavailable. Please try again.", requestId }, { status });
+    if (error.status) return Response.json({ error: error.message }, { status: error.status });
+    return Response.json({ error: "Story generation is unavailable. Please try again." }, { status: signal.aborted ? 504 : 503 });
   } finally {
     if (quota && !settled) {
-      await settleStepQuota(quota, false).catch((error) => logStoryError(requestId, "release_quota", undefined, error));
+      await settleStepQuota(quota, false).catch(() => console.error("Failed to release story generation quota"));
     }
   }
 }
