@@ -77,15 +77,20 @@ export function screenStoryText(value, name = "", maxLength = 500) {
     || /\b(?!At\b|The\b|To\b|A\b|Leaving\b|Entering\b)(?:\p{Lu}[\p{L}'.-]+\s+)+(?:School|Academy|Elementary|Kindergarten)\b/u.test(trimmed)) {
     return "";
   }
+  return redactStoryChildName(trimmed, name);
+}
+
+/** Replace known child names with placeholders. */
+export function redactStoryChildName(text, name = "") {
   const fullName = name.trim();
-  if (!fullName) return trimmed;
+  if (!fullName) return text;
   // Replace both the full name and its space-separated parts, matching the full name first.
   const names = [fullName, ...fullName.split(/\s+/).filter((part) => part.length > 1 && part !== fullName)];
   const pattern = names.map((part) => {
     const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return /^[\p{Script=Han}]+$/u.test(part) ? escaped : `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`;
   }).join("|");
-  return trimmed.replace(new RegExp(pattern, "giu"), "@child.name");
+  return text.replace(new RegExp(pattern, "giu"), "@child.name");
 }
 
 /** Use the project's profile defaults and preserve the 5–6 age fallback when a profile has no age. */

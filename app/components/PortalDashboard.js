@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "../hooks/useTranslation";
 import { getNewestProfiles, toMillis } from "../lib/portalData";
-import { getDefaultStoryTemplate } from "../lib/defaultModules";
 import { subscribeToReadingPageCounts } from "../lib/readingSessions";
 import ChildProfileFilter from "./ChildProfileFilter";
 import { getWorkshopChild } from "../lib/workshopSelection";
@@ -250,9 +249,7 @@ export default function PortalDashboard({
               </span>
             </div>
             <div className="story-actions">
-              {!getDefaultStoryTemplate(story) && (
-                <button className="secondary" type="button" onClick={() => onEdit(story)}>{t("Edit")}</button>
-              )}
+              <button className="secondary" type="button" onClick={() => onEdit(story)}>{t("Edit")}</button>
               <button
                 className="secondary danger"
                 type="button"

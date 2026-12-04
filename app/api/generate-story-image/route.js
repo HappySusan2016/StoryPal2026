@@ -2,7 +2,7 @@
 import { fetchGemini } from "../../lib/gemini";
 import { getFirestore } from "firebase-admin/firestore";
 import { verifyGenerationAccount } from "../../lib/firebaseAdmin";
-import { screenStoryText } from "../../lib/storyWorkshop";
+import { redactStoryChildName, screenStoryText } from "../../lib/storyWorkshop";
 
 export const maxDuration = 60;
 
@@ -45,12 +45,16 @@ export async function POST(request) {
     const passport = childId
       ? await getFirestore(app).collection("users").doc(uid).collection("passports").doc(childId).get()
       : null;
-    const name = passport?.data()?.childName;
-    const screen = (value) => screenStoryText(value.replace(childVariable, "the child"), typeof name === "string" ? name : "", maxDescriptionLength)
+    const childName = passport?.data()?.childName;
+    const name = typeof childName === "string" ? childName : "";
+    const screen = (value) => screenStoryText(value.replace(childVariable, "the child"), name, maxDescriptionLength)
       .replaceAll("@child.name", "the child");
-    const subject = screen(cover ? cover.title : description);
-    if (!subject) {
-      if (cover) return Response.json({ error: "Remove personal details from the story title and try again." }, { status: 400 });
+    // 封面标题允许使用普通故事词汇，同时替换已知姓名和孩子变量。
+    const subject = cover
+      ? redactStoryChildName(cover.title.replace(childVariable, "the child").trim().slice(0, maxDescriptionLength), name)
+        .replaceAll("@child.name", "the child")
+      : screen(description);
+    if (!cover && !subject) {
       return Response.json({ error: "Remove personal details from the illustration description and try again." }, { status: 400 });
     }
 
