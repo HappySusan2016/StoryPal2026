@@ -99,7 +99,9 @@ export async function POST(request) {
     signal.throwIfAborted();
     return new Response(bytes, { headers: { "Content-Type": image.mimeType, "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error?.status === 401) return Response.json({ error: "Please sign in again." }, { status: 401 });
+    if (error?.status === 401 || error?.code === "ACCOUNT_ACCESS_REQUIRED") {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
     return Response.json({ error: signal.aborted ? "Image generation timed out. Please try again." : "Image generation is unavailable. Please try again later." },
       { status: signal.aborted ? 504 : 503 });
   }

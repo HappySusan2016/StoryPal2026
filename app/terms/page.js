@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import PortalText from "../components/PortalText";
+import { agreementSummary, formatEffectiveDate, signupAgreement, termsEffectiveDate } from "../lib/accountPolicy";
 import PortalShell from "../components/PortalShell";
 import { useTranslation } from "../hooks/useTranslation";
 /** @module Policy placeholder page */
@@ -13,6 +15,7 @@ export default function TermsPage() {
         </Link>
         <article lang="en" className="space-y-4">
           <h1>StoryPal Terms of Use</h1>
+          <p>Effective date: <time dateTime={termsEffectiveDate}>{formatEffectiveDate(termsEffectiveDate)}</time></p>
           <h2 className="pt-4 text-xl font-semibold">1. Acceptance of these terms</h2>
           <p>
             By creating a StoryPal account, ticking the agreement box, or using StoryPal in any way,
@@ -101,7 +104,7 @@ export default function TermsPage() {
           <p>
             <strong>Generated stories.</strong> Each story combines StoryPal&#x27;s templates with
             your inputs. To the extent a story contains your original text, you own that text. To
-            the extent it contains StoryPal templates, prompts, structure, or illustrations, we owns
+            the extent it contains StoryPal templates, prompts, structure, or illustrations, we own
             those, and your use of the whole story stays within the personal, non-commercial license
             in Section 4. You may print or save stories for your own family use. You may not
             register a copyright in, or claim exclusive rights over, a StoryPal story as a whole.
@@ -192,9 +195,8 @@ export default function TermsPage() {
             9. Children, privacy, and the information you enter
           </h2>
           <p>
-            StoryPal is designed so that the adult, not the child, provides information. Enter only
-            what a story needs: a nickname, a broad age range, an interest, and a short, general
-            description of the moment to practice. Do not enter a child&#x27;s full name, date of
+            StoryPal is designed so that the adult, not the child, provides information. Do not
+            enter a child&#x27;s full name, date of
             birth, address, school, photographs, diagnoses, medical records, or any other sensitive
             or identifying detail. The optional communication-passport notes are for general cues
             (&quot;likes a high-five,&quot; &quot;needs time to answer&quot;), not clinical
@@ -253,15 +255,14 @@ export default function TermsPage() {
           <h2 className="pt-4 text-xl font-semibold">12. Changes, governing law, and contact</h2>
           <p>
             <strong>Changes.</strong> We may update these Terms. For material changes we will show
-            the updated summary the next time you sign in and ask you to agree again; the date at
-            the top shows the current version. Continuing to use StoryPal after a change means you
-            accept it.
+            the updated summary the next time you sign in and ask you to agree again; continuing to
+            use StoryPal after a change means you accept it.
           </p>
           <p>
             <strong>Governing law.</strong> These Terms are governed by the laws of the State of
             Florida, without regard to conflict-of-law rules. Any dispute that cannot be resolved
             informally will be brought in the state or federal courts located in Miami-Dade County,
-            Florida, and you consent to their jurisdiction, subject to any immunity we holds.
+            Florida, and you consent to their jurisdiction, subject to any immunity we hold.
           </p>
           <p>
             <strong>Whole agreement.</strong> These Terms and the Privacy Note are the entire
@@ -274,44 +275,12 @@ export default function TermsPage() {
             storypal.family@gmail.com.
           </p>
           <h2 className="pt-4 text-xl font-semibold">13. Sign-up checkbox and short summary</h2>
-          <p>
-            Shown on the sign-up form, above the Create account button. The checkbox is required.
-          </p>
-          <p>
-            <strong>Checkbox label</strong>
-          </p>
           <blockquote className="border-l-2 pl-4 leading-relaxed">
-            I&#x27;m 18 or older and a parent, guardian, or authorized adult. I&#x27;ve read and
-            agree to the StoryPal Terms of Use and Privacy Note. I understand that StoryPal is for
-            personal, non-commercial use, that I won&#x27;t create harmful content, and that
-            I&#x27;m responsible for the stories I make and use.
+            <PortalText text={signupAgreement} />
           </blockquote>
-          <p>
-            <strong>Short summary</strong> (shown next to the checkbox, and again on first sign-in
-            after a change)
-          </p>
+          <p><strong>Short summary</strong></p>
           <ul className="list-disc space-y-2 pl-6 leading-relaxed">
-            <li>
-              <strong>For families, not for sale.</strong> Stories are for reading with a child in
-              your own care. No selling, publishing, or using them in a paid service.
-            </li>
-            <li>
-              <strong>StoryPal&#x27;s templates stay ours; your words stay yours.</strong> You can
-              print and keep your stories for personal use.
-            </li>
-            <li>
-              <strong>Keep it kind and safe.</strong> No sexual, violent, hateful, frightening, or
-              medical-instruction content, and nothing that identifies a child.
-            </li>
-            <li>
-              <strong>You&#x27;re in charge.</strong> Read every story before using it, edit what
-              isn&#x27;t right, and stay with the child. You&#x27;re responsible for what you
-              create.
-            </li>
-            <li>
-              <strong>Not therapy or medical advice.</strong> Talk to a professional about any
-              concern for a child&#x27;s health or development.
-            </li>
+            {agreementSummary.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </article>
       </main>

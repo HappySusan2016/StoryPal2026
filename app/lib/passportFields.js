@@ -5,10 +5,10 @@ export const passportGroups = [
     "pronouns",
     "Pronouns",
     [
-      ["subject", "Subject (they)", "Subject (they)", "they"],
-      ["object", "Object (them)", "Object (them)", "them"],
-      ["possessiveAdjective", "Poss. adj. (their)", "Poss. adj. (their)", "their"],
-      ["possessivePronoun", "Poss. pron. (theirs)", "Poss. pron. (theirs)", "theirs"],
+      ["subject", "Subject (he)", "Subject (he)", "he"],
+      ["object", "Object (him)", "Object (him)", "him"],
+      ["possessiveAdjective", "Poss. adj. (his)", "Poss. adj. (his)", "his"],
+      ["possessivePronoun", "Poss. pron. (his)", "Poss. pron. (his)", "his"],
     ]
   ],
   [
@@ -69,7 +69,7 @@ export function updatePassportFromForm(existing, data, id) {
     next[group] = { ...existing?.[group] };
     for (const [field, , , example] of fields) next[group][field] = data.has(`${group}.${field}`)
       ? data.get(`${group}.${field}`).trim() || example
-      : existing?.[group]?.[field] ?? "";
+      : existing?.[group]?.[field] ?? (!existing && group === "pronouns" ? example : "");
   }
   const knownModalities = ["AAC", "PECS", "Gestures", "Sign", "Verbal"];
   // The basic form omits communication fields, so preserve their values when they are absent from the submission.

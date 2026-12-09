@@ -10,6 +10,8 @@ import {
   signInWithEmailAndPassword,
   updateProfile,
 } from "firebase/auth";
+import { accountRequest } from "../lib/accountClient";
+import { agreementSummary, requiredAgreementVersion, signupAgreement } from "../lib/accountPolicy";
 import { auth } from "../lib/firebaseClient";
 import { useTranslation } from "../hooks/useTranslation";
 
@@ -19,6 +21,13 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [accountDeleted, setAccountDeleted] = useState(false);
+  useEffect(() => {
+    if (!signup && sessionStorage.getItem("sp.accountDeleted")) {
+      sessionStorage.removeItem("sp.accountDeleted");
+      queueMicrotask(() => setAccountDeleted(true));
+    }
+  }, [signup]);
   useEffect(() => {
     setError("");
   }, [signup]);
@@ -34,9 +43,11 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
           data.get("email"),
           data.get("password"),
         );
-        await updateProfile(result.user, {
-          displayName: data.get("name").trim(),
-        });
+        await Promise.allSettled([
+          updateProfile(result.user, { displayName: data.get("name").trim() }),
+          accountRequest(result.user, "POST", { version: requiredAgreementVersion }),
+        ]);
+        window.dispatchEvent(new Event("storypal:account-changed"));
       } else
         await signInWithEmailAndPassword(
           auth,
@@ -76,6 +87,7 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
           )}
         </p>
       </div>
+      {!signup && accountDeleted && <p className="notice" role="status">{t("Your account was deleted.")}</p>}
       {error && (
         <p className="notice" role="alert">
           {error}
@@ -117,6 +129,16 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
           placeholder={signup ? t("At least 10 characters") : undefined}
           required
         />
+        {!signup && (
+          <p className="hint">
+            <Link href="/forgot-password" onClick={(event) => {
+              const form = event.currentTarget.closest("form");
+              const email = new FormData(form).get("email")?.trim();
+              if (email) sessionStorage.setItem("sp.resetEmail", email);
+              else sessionStorage.removeItem("sp.resetEmail");
+            }}>{t("Forgot password?")}</Link>
+          </p>
+        )}
         {signup && (
           <>
             <div className="hint">{t("Use 10 characters or more.")}</div>
@@ -124,12 +146,13 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
               <input type="checkbox" required />
               <span>
                 <PortalText
-                  text={t(
-                    'I’m 18 or older, and I’m a parent, guardian, or authorized adult creating this account. I agree to the <a href="/terms">Terms</a> and <a href="/privacy">Privacy note</a>.',
-                  )}
+                  text={t(signupAgreement)}
                 />
               </span>
             </label>
+            <ul className="hint list-disc pl-5">
+              {agreementSummary.map((item) => <li key={item}>{t(item)}</li>)}
+            </ul>
           </>
         )}
         <button className="primary" disabled={loading}>

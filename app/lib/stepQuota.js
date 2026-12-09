@@ -1,5 +1,6 @@
 /* Track server-side step generation quotas per account and US Central calendar day. Reserve quota transactionally to prevent concurrent requests from exceeding the limit. */
 import { randomUUID } from "node:crypto";
+import { requiredAgreementVersion } from "./accountPolicy";
 import { verifyGenerationAccount } from "./firebaseAdmin";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
@@ -43,7 +44,12 @@ export async function reserveStepQuota(req) {
   const ref = db.doc(`users/${uid}/aiDailyUsage/${day}`);
   const reservationId = randomUUID();
   await db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(ref);
+    const [snapshot, deletion, account] = await transaction.getAll(
+      ref, db.doc(`accountDeletions/${uid}`), db.doc(`users/${uid}`),
+    );
+    if (deletion.exists || account.get("policyAgreement.version") !== requiredAgreementVersion) {
+      throw quotaError(403, "ACCOUNT_ACCESS_REQUIRED", "Check your account status before generating a story.");
+    }
     const data = snapshot.data() || {};
     const count = data.stepGenerationCount ?? 0;
     const reservations = Object.fromEntries(Object.entries(data.reservations || {}).filter(([, until]) => until > Date.now()));
@@ -63,7 +69,13 @@ export async function reserveStepQuota(req) {
 /** Count successes and release failed reservations. Settling the same reservation twice cannot consume quota twice. */
 export async function settleStepQuota(quota, success) {
   return quota.db.runTransaction(async (transaction) => {
-    const snapshot = await transaction.get(quota.ref);
+    const [snapshot, deletion] = await transaction.getAll(
+      quota.ref, quota.db.doc(`accountDeletions/${quota.uid}`),
+    );
+    if (deletion.exists) {
+      if (success) throw quotaError(403, "ACCOUNT_ACCESS_REQUIRED", "Account deletion is pending.");
+      return;
+    }
     const data = snapshot.data() || {};
     const reservations = { ...data.reservations };
     if (!reservations[quota.reservationId]) {

@@ -456,7 +456,7 @@ export default function PortalDashboard({
           </section>
           {workshopPlaceholder || (
             <section
-              className={hasProfiles ? "workspace-grid workspace-grid-with-profiles" : "workspace-grid"}
+              className="workspace-grid"
               aria-labelledby={hasProfiles ? "workshop-title" : "guide-title"}
             >
               {hasProfiles ? (
@@ -470,7 +470,7 @@ export default function PortalDashboard({
                 <>
                   <div className="section-head dashboard-module-head"><h2 id="guide-title">{t("Guide")}</h2></div>
                   <div className="profile-form-card">
-                    <div className="section-label">{t("STEP 1 · ADD A PROFILE")}</div>
+                    <div className="section-label">{t("ADD A PROFILE")}</div>
                     <h2>{t("Who is this story for?")}</h2>
                     <p>
                       {t(
@@ -478,26 +478,15 @@ export default function PortalDashboard({
                       )}
                     </p>
                     {renderCreateProfileForm()}
-                    <p className="hint">
-                      {t(
-                        "You can add communication notes and calming cues on the profile page afterwards.",
-                      )}
-                    </p>
                   </div>
                 </>
               )}
-              <div className="profiles-section">
+              {hasProfiles && <div className="profiles-section">
                 <div className="section-head">
                   <div>
-                    {!hasProfiles && <div className="section-label">{t("STEP 2 · MAKE A STORY")}</div>}
                     <h2 id="workshop-title">{t("Story workshop")}</h2>
                   </div>
                 </div>
-                {!hasProfiles && (
-                  <p className="section-intro">
-                    {t("Choose a profile and enter a story title. Set up your story, generate it with AI, then edit each page.")}
-                  </p>
-                )}
                 {visiblePassports.map((p) => (
                   <article className="profile-card" key={p.id}>
                     <div className="profile-head">
@@ -558,7 +547,7 @@ export default function PortalDashboard({
                     </div>
                   </article>
                 ))}
-              </div>
+              </div>}
             </section>
           )}
           <section className="card" style={{ marginTop: 22 }}>

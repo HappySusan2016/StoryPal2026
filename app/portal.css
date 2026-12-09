@@ -800,13 +800,10 @@
   }
   .workspace-grid {
     display: grid;
-    grid-template-columns: minmax(250px, 0.78fr) minmax(0, 1.22fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 26px;
     margin: 35px 0 23px;
     align-items: start;
-  }
-  .workspace-grid.workspace-grid-with-profiles {
-    grid-template-columns: minmax(0, 1fr);
   }
   .dashboard > .workshop-skeleton,
   .dashboard > .workshop-load-error {
@@ -1940,8 +1937,9 @@
   .profile-form-card form > .primary {
     margin-top: 16px;
   }
-  .profile-form-card > .hint {
-    margin: 12px 0 0;
+  .workspace-grid > .profile-form-card {
+    width: 100%;
+    max-width: 540px;
   }
   .story-form > .primary,
   .passport-edit form > .primary {

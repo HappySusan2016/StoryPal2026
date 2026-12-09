@@ -440,7 +440,7 @@ previousSteps: ${JSON.stringify(previousSteps)}
     quotaSettled = true;
     return Response.json({ title, step, model: chosenModel, usage }, { status: 200 });
   } catch (err) {
-    if (err?.code === "UNAUTHORIZED" || err?.code === "STEP_QUOTA_EXCEEDED") {
+    if (err?.code === "UNAUTHORIZED" || err?.code === "STEP_QUOTA_EXCEEDED" || err?.code === "ACCOUNT_ACCESS_REQUIRED") {
       return Response.json({ error: err.message, code: err.code, limit: err.limit,
         resetAt: err.resetAt, retryAfterSeconds: err.retryAfterSeconds }, {
         status: err.status,

@@ -1,5 +1,7 @@
 /* Server-side Firebase setup for service identity, development proxies, and Admin instance reuse. */
 import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { requiredAgreementVersion } from "./accountPolicy";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { applicationDefault, cert, getApps, initializeApp } from "firebase-admin/app";
 
@@ -34,6 +36,15 @@ export async function verifyGenerationAccount(req) {
       throw Object.assign(new Error("Please sign in again."), { status: 401, code: "UNAUTHORIZED" });
     }
     throw error;
+  }
+  const db = getFirestore(app);
+  const [account, deletion] = await db.getAll(
+    db.doc(`users/${uid}`), db.doc(`accountDeletions/${uid}`),
+  );
+  if (deletion.exists || account.get("policyAgreement.version") !== requiredAgreementVersion) {
+    throw Object.assign(new Error("Check your account status before generating content."), {
+      status: 403, code: "ACCOUNT_ACCESS_REQUIRED",
+    });
   }
   return { app, uid };
 }

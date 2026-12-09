@@ -3,6 +3,7 @@ import "./globals.css";
 import SiteHeader from "./components/SiteHeader";
 import FontController from "./components/FontController";
 import LanguageController from "./components/LanguageController";
+import AccountAgreementGate from "./components/AccountAgreementGate";
 import TelemetryProvider from "./components/TelemetryProvider";
 import { config } from "@fortawesome/fontawesome-svg-core";
 import "@fortawesome/fontawesome-svg-core/styles.css";
@@ -40,9 +41,11 @@ export default function RootLayout({ children }) {
       >
         <FontController />
         <LanguageController />
-        <TelemetryProvider />
         <SiteHeader />
-        {children}
+        <AccountAgreementGate>
+          <TelemetryProvider />
+          {children}
+        </AccountAgreementGate>
       </body>
     </html>
   );

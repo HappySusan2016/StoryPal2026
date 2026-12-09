@@ -253,3 +253,21 @@ test("计算缺失绘本时保留已编辑和旧 ID 关联的默认绘本", () =
   assert.equal(defaults[0].steps[0].message, "My edited message");
   assert.deepEqual(getMissingDefaultModules(defaults.slice(1), passports).map(story => story.id), ["a-demo-green-mission"]);
 });
+
+test("新档案保存默认代词，编辑时保留已有代词", async () => {
+  const { updatePassportFromForm } = await import("../app/lib/passportFields.js");
+  const form = new FormData();
+  form.set("childName", "Sam");
+  form.set("age", "6");
+
+  const created = updatePassportFromForm(undefined, form, "new");
+  assert.deepEqual(created.pronouns, {
+    subject: "he", object: "him", possessiveAdjective: "his", possessivePronoun: "his",
+  });
+
+  const pronouns = {
+    subject: "she", object: "her", possessiveAdjective: "her", possessivePronoun: "hers",
+  };
+  const edited = updatePassportFromForm({ ...created, pronouns }, form, "unused");
+  assert.deepEqual(edited.pronouns, pronouns);
+});

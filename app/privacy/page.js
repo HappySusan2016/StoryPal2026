@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
+import { formatEffectiveDate, privacyEffectiveDate } from "../lib/accountPolicy";
 import PortalShell from "../components/PortalShell";
 import { useTranslation } from "../hooks/useTranslation";
 
-/** @module Policy placeholder page */
+/** @module Privacy Note */
 export default function PrivacyPage() {
   const { t } = useTranslation();
   return (
@@ -14,6 +15,7 @@ export default function PrivacyPage() {
         </Link>
         <article lang="en" className="space-y-4">
           <h1>StoryPal Privacy Note</h1>
+          <p>Effective date: <time dateTime={privacyEffectiveDate}>{formatEffectiveDate(privacyEffectiveDate)}</time></p>
           <p>
             This Privacy Note explains how StoryPal handles information and forms part of the{" "}
             <Link href="/terms" className="underline">StoryPal Terms of Use</Link>.
@@ -52,8 +54,8 @@ export default function PrivacyPage() {
 
           <h2 className="pt-4 text-xl font-semibold">Deletion and Contact</h2>
           <p>
-            You can delete profiles and stories within StoryPal. For account deletion requests or
-            privacy questions, email the StoryPal team at{" "}
+            You can delete profiles and stories within StoryPal, and delete your account from
+            Settings. For privacy questions, email the StoryPal team at{" "}
             <a href="mailto:storypal.family@gmail.com" className="underline">
               storypal.family@gmail.com
             </a>.

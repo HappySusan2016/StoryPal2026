@@ -66,7 +66,7 @@ export default function PassportFields({ passport, basicOnly = false }) {
           <summary>{t(label)}</summary>
           <fieldset>
             {fields.map(([field, fieldLabel, placeholder, defaultText]) =>
-              renderInput(`${group}.${field}`, fieldLabel, passport?.[group]?.[field], placeholder, { defaultText }),
+              renderInput(`${group}.${field}`, fieldLabel, passport?.[group]?.[field] || (group === "pronouns" ? defaultText : ""), placeholder, { defaultText }),
             )}
           </fieldset>
         </details>
