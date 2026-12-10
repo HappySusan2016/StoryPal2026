@@ -39,7 +39,7 @@ export default function SettingsPage() {
       if (!value) router.replace("/login");
     });
   }, [router]);
-  async function handleAction(action) {
+  async function handleAction(action, failureMessage = "Could not save changes. Please try again.") {
     setBusy(true);
     setError("");
     setMessage("");
@@ -53,7 +53,7 @@ export default function SettingsPage() {
           err.code === "auth/wrong-password" ||
             err.code === "auth/invalid-credential"
             ? "Current password is incorrect."
-            : "Could not save changes. Please try again.",
+            : err.userMessage || failureMessage,
         ),
       );
       return false;
@@ -70,7 +70,6 @@ export default function SettingsPage() {
   }
   /** @module Sign-out and local cache cleanup */
   async function handleExit(clearCache = false) {
-    await signOut(auth);
     if (clearCache) {
       for (const storage of [localStorage, sessionStorage]) {
         Object.keys(storage)
@@ -85,10 +84,12 @@ export default function SettingsPage() {
       );
       window.dispatchEvent(new CustomEvent("languagechange", { detail: "en" }));
     }
+    await signOut(auth);
     router.replace("/login");
   }
   /** @module Account deletion confirmation */
   const deleteDialogRef = useRef(null);
+  const deletePasswordRef = useRef(null);
 
   function handleOpenDeleteDialog(event) {
     event.preventDefault();
@@ -99,8 +100,28 @@ export default function SettingsPage() {
 
   async function handleConfirmDelete() {
     if (busy) return;
-    const completed = await handleAction(() => handleExit(true));
-    if (completed) deleteDialogRef.current?.close();
+    const completed = await handleAction(async () => {
+      // Use the password to reauthenticate with Firebase and send the refreshed ID token to the deletion endpoint.
+      await reauthenticateWithCredential(
+        user,
+        EmailAuthProvider.credential(user.email, deletePasswordRef.current.value),
+      );
+      const token = await user.getIdToken(true);
+      const response = await fetch("/api/account", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        const userMessage = result?.code === "RECENT_LOGIN_REQUIRED"
+          ? "Verify your password again to delete your account."
+          : "Account deletion could not be completed. Please try again.";
+        throw Object.assign(new Error(userMessage), { userMessage });
+      }
+    }, "Account deletion could not be completed. Please try again.");
+    if (!completed) return;
+    deleteDialogRef.current?.close();
+    await handleExit(true);
   }
 
   /** @module Reference preference options and preview */
@@ -425,6 +446,7 @@ export default function SettingsPage() {
                 </label>
                 <input
                   id="delete-password"
+                  ref={deletePasswordRef}
                   type="password"
                   autoComplete="current-password"
                   required

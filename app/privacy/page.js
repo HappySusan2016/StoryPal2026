@@ -14,6 +14,7 @@ export default function PrivacyPage() {
         </Link>
         <article lang="en" className="space-y-4">
           <h1>StoryPal Privacy Note</h1>
+          <p>Effective date: <time dateTime="2026-12-09">December 9, 2026</time></p>
           <p>
             This Privacy Note explains how StoryPal handles information and forms part of the{" "}
             <Link href="/terms" className="underline">StoryPal Terms of Use</Link>.
@@ -52,8 +53,9 @@ export default function PrivacyPage() {
 
           <h2 className="pt-4 text-xl font-semibold">Deletion and Contact</h2>
           <p>
-            You can delete profiles and stories within StoryPal. For account deletion requests or
-            privacy questions, email the StoryPal team at{" "}
+            You can delete profiles, stories, or your whole account within StoryPal. To delete your
+            account, go to <Link href="/settings" className="underline">Settings</Link>. For help
+            with deletion or for privacy questions, email the StoryPal team at{" "}
             <a href="mailto:storypal.family@gmail.com" className="underline">
               storypal.family@gmail.com
             </a>.

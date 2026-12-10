@@ -5,10 +5,10 @@ export const passportGroups = [
     "pronouns",
     "Pronouns",
     [
-      ["subject", "Subject (they)", "Subject (they)", "they"],
-      ["object", "Object (them)", "Object (them)", "them"],
-      ["possessiveAdjective", "Poss. adj. (their)", "Poss. adj. (their)", "their"],
-      ["possessivePronoun", "Poss. pron. (theirs)", "Poss. pron. (theirs)", "theirs"],
+      ["subject", "Subject (he)", "Subject (he)", "he"],
+      ["object", "Object (him)", "Object (him)", "him"],
+      ["possessiveAdjective", "Poss. adj. (his)", "Poss. adj. (his)", "his"],
+      ["possessivePronoun", "Poss. pron. (his)", "Poss. pron. (his)", "his"],
     ]
   ],
   [

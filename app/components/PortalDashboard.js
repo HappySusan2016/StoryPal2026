@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BookOpen } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "../hooks/useTranslation";
@@ -454,50 +455,21 @@ export default function PortalDashboard({
               </div>
             ))}
           </section>
-          {workshopPlaceholder || (
-            <section
-              className={hasProfiles ? "workspace-grid workspace-grid-with-profiles" : "workspace-grid"}
-              aria-labelledby={hasProfiles ? "workshop-title" : "guide-title"}
-            >
-              {hasProfiles ? (
-                <ChildProfileFilter
-                  passports={orderedPassports}
-                  selectedId={selectedProfile?.id || ""}
-                  onSelect={handleSelectChild}
-                  showCreateLink
-                />
-              ) : (
-                <>
-                  <div className="section-head dashboard-module-head"><h2 id="guide-title">{t("Guide")}</h2></div>
-                  <div className="profile-form-card">
-                    <div className="section-label">{t("STEP 1 · ADD A PROFILE")}</div>
-                    <h2>{t("Who is this story for?")}</h2>
-                    <p>
-                      {t(
-                        "Create a communication passport to personalize stories for your child.",
-                      )}
-                    </p>
-                    {renderCreateProfileForm()}
-                    <p className="hint">
-                      {t(
-                        "You can add communication notes and calming cues on the profile page afterwards.",
-                      )}
-                    </p>
-                  </div>
-                </>
-              )}
+          {/* Show the workshop when profiles exist and the create form when the list is empty. */}
+          {workshopPlaceholder || (hasProfiles ? (
+            <section className="workspace-grid workspace-grid-with-profiles" aria-labelledby="workshop-title">
+              <ChildProfileFilter
+                passports={orderedPassports}
+                selectedId={selectedProfile?.id || ""}
+                onSelect={handleSelectChild}
+                showCreateLink
+              />
               <div className="profiles-section">
                 <div className="section-head">
                   <div>
-                    {!hasProfiles && <div className="section-label">{t("STEP 2 · MAKE A STORY")}</div>}
                     <h2 id="workshop-title">{t("Story workshop")}</h2>
                   </div>
                 </div>
-                {!hasProfiles && (
-                  <p className="section-intro">
-                    {t("Choose a profile and enter a story title. Set up your story, generate it with AI, then edit each page.")}
-                  </p>
-                )}
                 {visiblePassports.map((p) => (
                   <article className="profile-card" key={p.id}>
                     <div className="profile-head">
@@ -560,7 +532,18 @@ export default function PortalDashboard({
                 ))}
               </div>
             </section>
-          )}
+          ) : (
+            <section className="profile-onboarding" aria-labelledby="profile-onboarding-title">
+              <div className="profile-onboarding-intro">
+                <span className="profile-onboarding-icon"><BookOpen size={24} aria-hidden="true" /></span>
+                <h2 id="profile-onboarding-title">{t("Who is this story for?")}</h2>
+                <p>{t("Create a communication passport to personalize stories for your child.")}</p>
+              </div>
+              <div className="profile-form-card">
+                {renderCreateProfileForm()}
+              </div>
+            </section>
+          ))}
           <section className="card" style={{ marginTop: 22 }}>
             <h2>{t("Interactive Parent Training")}</h2>
             <p>

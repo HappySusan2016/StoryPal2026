@@ -2,7 +2,12 @@
  * Use the font families registered by next/font and the reference project's fallback order for Chinese characters and symbols. */
 @scope (.portal) to (.story-editor-controls) {
   :scope,
-  :where(*):not(:where(.story-delete-icon svg, .story-delete-icon svg *, .success-message-icon, .success-message-icon *)) {
+  /* Preserve SVG presentation attributes like stroke and fill on inline icons. */
+  :where(*):not(:where(
+    .story-delete-icon svg, .story-delete-icon svg *,
+    .profile-onboarding-icon svg, .profile-onboarding-icon svg *,
+    .success-message-icon, .success-message-icon *
+  )) {
     all: revert;
   }
   :scope {
@@ -459,6 +464,7 @@
   }
   .consent a,
   .switch a,
+  .auth-actions button,
   .plain a {
     color: var(--green);
     font-weight: 700;
@@ -468,6 +474,24 @@
     font-size: 11px;
     color: #718078;
     margin: 17px 0 0;
+  }
+  .auth-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 16px;
+  }
+  .auth-actions p {
+    margin: 0;
+  }
+  .auth-actions button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+  .auth-actions :is(a, button) {
+    text-decoration: underline;
   }
   .field-row {
     display: grid;
@@ -807,6 +831,51 @@
   }
   .workspace-grid.workspace-grid-with-profiles {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* Use the portal palette for the empty state and stack the content on narrow screens. */
+  .profile-onboarding {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: clamp(20px, 4vw, 52px);
+    margin: 35px 0 23px;
+    padding: clamp(20px, 4vw, 44px);
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    background: linear-gradient(135deg, var(--mint), var(--cream));
+  }
+  .profile-onboarding-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    color: var(--green-deep);
+    background: var(--white);
+  }
+  .profile-onboarding-intro h2 {
+    margin: 14px 0 8px;
+    font-size: clamp(24px, 3.4vw, 36px);
+    line-height: 1.2;
+    letter-spacing: -.04em;
+  }
+  .profile-onboarding-intro p {
+    max-width: 36ch;
+    margin: 0;
+    color: var(--green-deep);
+    line-height: 1.6;
+  }
+  .profile-onboarding .profile-form-card {
+    min-width: 0;
+    box-shadow: var(--card-shadow);
+  }
+  .profile-onboarding .profile-form-card > .hint {
+    font-size: 13px;
+  }
+  @media (max-width: 700px) {
+    .profile-onboarding {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .dashboard > .workshop-skeleton,
   .dashboard > .workshop-load-error {

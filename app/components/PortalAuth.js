@@ -7,27 +7,61 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   updateProfile,
 } from "firebase/auth";
 import { auth } from "../lib/firebaseClient";
 import { useTranslation } from "../hooks/useTranslation";
 
-/** @module Email sign-up and sign-in */
+/** @module Email sign-up, sign-in, and password reset */
 export default function PortalAuth({ signup = false, onSignedIn }) {
   const { t } = useTranslation();
   const router = useRouter();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [resetEmailRequested, setResetEmailRequested] = useState(false);
   useEffect(() => {
     setError("");
   }, [signup]);
+
+  function handleTogglePasswordReset() {
+    setError("");
+    setResetEmailRequested(false);
+    setResettingPassword(!resettingPassword);
+  }
+
+  async function handlePasswordReset(email) {
+    setResetEmailRequested(false);
+    try {
+      await sendPasswordResetEmail(auth, email);
+    } catch (err) {
+      // Show the same confirmation for unregistered addresses to avoid revealing account status.
+      if (err.code !== "auth/user-not-found") {
+        setError(
+          t(
+            err.code === "auth/network-request-failed"
+              ? "Network unavailable. Please try again."
+              : "Unable to send the reset email. Please try again later.",
+          ),
+        );
+        return;
+      }
+    }
+    setResetEmailRequested(true);
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setLoading(true);
     setError("");
     try {
+      if (resettingPassword) {
+        await handlePasswordReset(data.get("email").trim());
+        return;
+      }
       if (signup) {
         const result = await createUserWithEmailAndPassword(
           auth,
@@ -67,18 +101,33 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
         <span className="step">
           {t(signup ? "YOUR STORYPAL SPACE" : "WELCOME BACK")}
         </span>
-        <h2>{t(signup ? "Let's get started" : "Your stories are waiting")}</h2>
+        <h2>
+          {t(
+            resettingPassword
+              ? "Reset your password"
+              : signup
+                ? "Let's get started"
+                : "Your stories are waiting",
+          )}
+        </h2>
         <p>
           {t(
-            signup
-              ? "Make an account for you and your family."
-              : "Sign in to your StoryPal space.",
+            resettingPassword
+              ? "Enter your email address to request a password reset link."
+              : signup
+                ? "Make an account for you and your family."
+                : "Sign in to your StoryPal space.",
           )}
         </p>
       </div>
       {error && (
         <p className="notice" role="alert">
           {error}
+        </p>
+      )}
+      {resetEmailRequested && (
+        <p className="notice success" role="status">
+          {t("Password reset email sent.")}
         </p>
       )}
       <form onSubmit={handleSubmit}>
@@ -105,18 +154,22 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
           maxLength={254}
           required
         />
-        <label htmlFor="auth-password">
-          {t(signup ? "Create a password" : "Password")}
-        </label>
-        <input
-          id="auth-password"
-          name="password"
-          type="password"
-          autoComplete={signup ? "new-password" : "current-password"}
-          minLength={signup ? 10 : undefined}
-          placeholder={signup ? t("At least 10 characters") : undefined}
-          required
-        />
+        {!resettingPassword && (
+          <>
+            <label htmlFor="auth-password">
+              {t(signup ? "Create a password" : "Password")}
+            </label>
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              autoComplete={signup ? "new-password" : "current-password"}
+              minLength={signup ? 10 : undefined}
+              placeholder={signup ? t("At least 10 characters") : undefined}
+              required
+            />
+          </>
+        )}
         {signup && (
           <>
             <div className="hint">{t("Use 10 characters or more.")}</div>
@@ -136,19 +189,35 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
           {t(
             loading
               ? "Working..."
-              : signup
-                ? "Create my free account"
-                : "Sign in",
+              : resettingPassword
+                ? "Send reset link"
+                : signup
+                  ? "Create my free account"
+                  : "Sign in",
           )}{" "}
           <span>→</span>
         </button>
       </form>
-      <p className="switch">
-        {t(signup ? "Already have an account?" : "New to StoryPal?")}{" "}
-        <Link href={signup ? "/login" : "/signup"}>
-          {t(signup ? "Sign in" : "Create an account")}
-        </Link>
-      </p>
+      <div className="switch auth-actions">
+        <p>
+          {t(signup ? "Already have an account?" : "New to StoryPal?")}{" "}
+          <Link href={signup ? "/login" : "/signup"}>
+            {t(signup ? "Sign in" : "Create an account")}
+          </Link>
+        </p>
+        {!signup && (
+          <p>
+            {!resettingPassword && <>{t("Forgot password?")} </>}
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleTogglePasswordReset}
+            >
+              {t(resettingPassword ? "Back to sign in" : "Reset password")}
+            </button>
+          </p>
+        )}
+      </div>
       <div className="privacy-note">
         <span>♧</span>
         <p>

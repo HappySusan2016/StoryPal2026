@@ -1,6 +1,6 @@
 /* Track server-side step generation quotas per account and US Central calendar day. Reserve quota transactionally to prevent concurrent requests from exceeding the limit. */
 import { randomUUID } from "node:crypto";
-import { verifyGenerationAccount } from "./firebaseAdmin";
+import { getAccountDeletionRef, verifyFirebaseAccount } from "./firebaseAdmin";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 // Use the Chicago time zone for US Central time to handle CST and CDT automatically.
@@ -34,7 +34,7 @@ function quotaError(status, code, message, extra = {}) {
 
 /** Verify the account and reserve quota for the day. Future requests automatically reclaim expired reservations. */
 export async function reserveStepQuota(req) {
-  const { app, uid } = await verifyGenerationAccount(req);
+  const { app, account: { uid } } = await verifyFirebaseAccount(req);
   const limit = Number(process.env.GEMINI_STEP_DAILY_LIMIT ?? 0);
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error("Invalid GEMINI_STEP_DAILY_LIMIT");
   const now = Date.now();
@@ -43,6 +43,8 @@ export async function reserveStepQuota(req) {
   const ref = db.doc(`users/${uid}/aiDailyUsage/${day}`);
   const reservationId = randomUUID();
   await db.runTransaction(async (transaction) => {
+    const deletion = await transaction.get(getAccountDeletionRef(db, uid));
+    if (deletion.exists) throw quotaError(403, "ACCOUNT_DELETING", "Account deletion is in progress or complete.");
     const snapshot = await transaction.get(ref);
     const data = snapshot.data() || {};
     const count = data.stepGenerationCount ?? 0;
@@ -63,6 +65,12 @@ export async function reserveStepQuota(req) {
 /** Count successes and release failed reservations. Settling the same reservation twice cannot consume quota twice. */
 export async function settleStepQuota(quota, success) {
   return quota.db.runTransaction(async (transaction) => {
+    // Check the deletion marker in the quota transaction to prevent pending requests from recreating deleted data.
+    const deletion = await transaction.get(getAccountDeletionRef(quota.db, quota.uid));
+    if (deletion.exists) {
+      if (success) throw quotaError(403, "ACCOUNT_DELETING", "Account deletion is in progress or complete.");
+      return;
+    }
     const snapshot = await transaction.get(quota.ref);
     const data = snapshot.data() || {};
     const reservations = { ...data.reservations };
