@@ -232,8 +232,8 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
   );
 }
 
-/** @module Sign-up page story illustration */
-export function PortalLanding({ onSignedIn }) {
+/** @module 注册页与登录入口共用的绘本展示 */
+export function PortalLanding({ onSignedIn, illustration }) {
   const { t } = useTranslation();
   return (
     <main className="layout">
@@ -258,7 +258,7 @@ export function PortalLanding({ onSignedIn }) {
             <span className="tag">{t("TODAY'S LITTLE ADVENTURE")}</span>
             <span className="dots">•••</span>
           </div>
-          <PortalIllustration />
+          {illustration ?? <PortalIllustration />}
           <div className="story-copy">
             <div className="story-title">{t("A New Day at School")}</div>
             <p>
