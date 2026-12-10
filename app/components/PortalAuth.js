@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import PortalIllustration from "./PortalIllustration";
+import signupStory from "../../public/signup-story.webp";
 import PortalText from "./PortalText";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -233,7 +234,7 @@ export default function PortalAuth({ signup = false, onSignedIn }) {
 }
 
 /** @module 注册页与登录入口共用的绘本展示 */
-export function PortalLanding({ onSignedIn, illustration }) {
+export function PortalLanding({ onSignedIn }) {
   const { t } = useTranslation();
   return (
     <main className="layout">
@@ -258,7 +259,15 @@ export function PortalLanding({ onSignedIn, illustration }) {
             <span className="tag">{t("TODAY'S LITTLE ADVENTURE")}</span>
             <span className="dots">•••</span>
           </div>
-          {illustration ?? <PortalIllustration />}
+          <div className="illustration">
+            <Image
+              src={signupStory}
+              alt=""
+              fill
+              sizes="(max-width: 435px) 100vw, 435px"
+              style={{ objectFit: "cover" }}
+            />
+          </div>
           <div className="story-copy">
             <div className="story-title">{t("A New Day at School")}</div>
             <p>
